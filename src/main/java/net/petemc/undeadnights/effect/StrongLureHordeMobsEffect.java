@@ -55,7 +55,9 @@ public class StrongLureHordeMobsEffect extends MobEffect {
             RandomSource randomSource = serverPlayer.getRandom();
             UUID uuid = serverPlayer.getUUID();
 
-            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()) {
+            // no Lure Horde hordes while the grace period is active
+            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()
+                    && !UndeadNights.serverState.isGracePeriodActive()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
 

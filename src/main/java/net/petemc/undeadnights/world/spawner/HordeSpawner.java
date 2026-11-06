@@ -141,12 +141,33 @@ public class HordeSpawner {
         // CaveSpawnSearchTask continues advancing (and hordes eventually spawn) even
         // when doDaylightCycle=false freezes the game clock.
 
+        // While the grace period is active, automatic pending hordes may not resolve.
+        // Hordes requested by command are allowed to bypass the grace period.
+        if (UndeadNights.serverState.isGracePeriodActive() && !UndeadNights.serverState.entitiesWithPendingHorde.isEmpty()) {
+            List<UUID> pendingAutomaticHordes = UndeadNights.serverState.entitiesWithPendingHorde.stream()
+                    .filter(playerUuid -> !SpawnHordeCommand.isPendingCommandHorde(playerUuid))
+                    .toList();
+            if (!pendingAutomaticHordes.isEmpty()) {
+                if (MainConfig.getPrintDebugMessages()) {
+                    UndeadNights.LOGGER.info("Clearing {} automatic pending horde spawn(s) because the grace period is still active.",
+                            pendingAutomaticHordes.size());
+                }
+                pendingAutomaticHordes.forEach(playerUuid -> {
+                    UndeadNights.serverState.entitiesWithPendingHorde.remove(playerUuid);
+                    UndeadNights.serverState.entitiesWithPendingWave.remove(playerUuid);
+                    pendingCaveSearches.remove(playerUuid);
+                });
+                UndeadNights.serverState.setDirty();
+            }
+        }
+
         // process pending horde spawns per player
         if (!UndeadNights.serverState.entitiesWithPendingHorde.isEmpty()) {
             for (var playerUUID : UndeadNights.serverState.entitiesWithPendingHorde.stream().toList()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(playerUUID)) {
                     Entity entity = level.getEntity(playerUUID);
                     if (entity instanceof ServerPlayer serverPlayer) {
+                        boolean spawnTriggeredByCommand = SpawnHordeCommand.isPendingCommandHorde(playerUUID);
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Processing pending horde spawn for player {}.", serverPlayer.getName().getString());
                         }
@@ -159,11 +180,13 @@ public class HordeSpawner {
                             }
                             UndeadNights.serverState.entitiesWithPendingHorde.remove(playerUUID);
                             UndeadNights.serverState.entitiesWithReceivedHorde.add(playerUUID);
+                            if (spawnTriggeredByCommand) {
+                                SpawnHordeCommand.clearPendingCommandHorde(playerUUID);
+                            }
                             if (result == SpawnHordeResult.FAILED) {
                                 UndeadNights.LOGGER.info("Spawning horde for player {} failed.", serverPlayer.getName().getString());
-                                if (SpawnHordeCommand.spawnHordeByCommand) {
+                                if (spawnTriggeredByCommand) {
                                     serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_failed"));
-                                    SpawnHordeCommand.spawnHordeByCommand = false;
                                 }
                             }
                         }
@@ -193,6 +216,12 @@ public class HordeSpawner {
         }
         UndeadNights.serverState.setNightIsStarting((UndeadNights.serverState.getPrevNormalizedTimeOfDay() <  12000L) && (normalizedTimeOfDay >= 12000L));
         UndeadNights.serverState.setPrevNormalizedTimeOfDay(normalizedTimeOfDay);
+
+        // the notice about a changed grace period is no longer needed once the grace period is over
+        if (UndeadNights.serverState.getNightIsStarting() && (UndeadNights.serverState.getGracePeriodNotice() >= 0)
+                && !UndeadNights.serverState.isGracePeriodActive()) {
+            UndeadNights.serverState.clearGracePeriodNotice();
+        }
 
         boolean itIsNight = normalizedTimeOfDay >= 12000 && normalizedTimeOfDay < 22500;
         boolean allDayLong = (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getAllDayLongHordeNights() && UndeadNights.serverState.getHordeNight() && (normalizedTimeOfDay >= 22500 || normalizedTimeOfDay < 11000));
@@ -297,7 +326,8 @@ public class HordeSpawner {
 
             // spawn a random horde and/or stray zombies for non-horde nights
             if (UndeadNights.serverState.getDaysCounter() > 0 && !UndeadNights.serverState.getHordeNight() && !UndeadNights.serverState.isSpawnBossHorde()) {
-                if (UndeadNights.serverState.getTryToSpawnRandomHorde()) {
+                // no random hordes while the grace period is active
+                if (UndeadNights.serverState.getTryToSpawnRandomHorde() && !UndeadNights.serverState.isGracePeriodActive()) {
                     if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().isEnableRandomHordes() &&
                             (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap())) {
                         randomValue = randomSource.nextIntBetweenInclusive(1, 100);
@@ -329,7 +359,9 @@ public class HordeSpawner {
                 }
 
                 // spawn stray horde zombies
-                if ((MainConfig.getHordeZombiesSpawnNaturally() && (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap())) && !UndeadNights.serverState.isSpawnBossHorde()) {
+                // same gate as the natural biome spawns of the horde mobs (isNaturalSpawningOk)
+                if ((MainConfig.getHordeZombiesSpawnNaturally() && UndeadNights.serverState.getIsNaturalSpawningOk() && (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()))
+                        && !UndeadNights.serverState.isSpawnBossHorde()) {
                     if (UndeadNights.serverState.getTickCounter() > 0) {
                         UndeadNights.serverState.setTickCounter(UndeadNights.serverState.getTickCounter() - 1);
                         return 0;
@@ -438,6 +470,7 @@ public class HordeSpawner {
                     if (UndeadNights.serverState.entitiesWithPendingWave.contains(player.getUUID())) {
                         UndeadNights.serverState.entitiesWithPendingWave.remove(player.getUUID());
                         UndeadNights.serverState.entitiesWithPendingHorde.remove(player.getUUID());
+                        SpawnHordeCommand.clearPendingCommandHorde(player.getUUID());
                     }
                 }
                 UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());

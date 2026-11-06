@@ -21,6 +21,8 @@
   "effect.undeadnights.strong_lure_horde": "Starke Horden-Anlockung",
 
   "message.undeadnights.days_of_grace_remaining": "%s Tage Schonfrist verbleiben!",
+  "message.undeadnights.grace_period_changed": "Die Schonfrist wurde auf %s Tage geändert. Bis zu ihrem Ende spawnen keine Horden.",
+  "message.undeadnights.grace_period_disabled": "Die Schonfrist wurde aufgehoben.",
   "message.undeadnights.nights_remaining": "%s Nächte verbleiben, bis zur nächsten Nacht der Untoten!",
   "message.undeadnights.last_nights": "Die letzte Nacht bricht an, ehe die nächste Nacht der Untoten über uns hereinbricht!",
   "message.undeadnights.horde_night": "Die Sonne versinkt am Horizont - ein ungutes Gefühl beschleicht dich vor der kommenden Nacht...",

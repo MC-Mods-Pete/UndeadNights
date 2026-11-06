@@ -1,7 +1,10 @@
 package net.petemc.undeadnights.event;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -18,6 +21,7 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.ZombieEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -175,5 +179,26 @@ public class ForgeEvents {
             boolean spawnMonsters = serverLevel.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
             UndeadNights.hordeSpawner.tick(serverLevel, spawnMonsters);
         }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || (UndeadNights.serverState == null) || !MainConfig.getUndeadNightsEnabled()) {
+            return;
+        }
+        // tell every player once that the grace period was changed in the config
+        int announcedGracePeriod = UndeadNights.serverState.getGracePeriodNotice();
+        if (announcedGracePeriod < 0 || UndeadNights.serverState.playersNotifiedAboutGracePeriod.contains(serverPlayer.getUUID())) {
+            return;
+        }
+        if (announcedGracePeriod == 0) {
+            serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.grace_period_disabled").withStyle(ChatFormatting.YELLOW));
+        } else if (UndeadNights.serverState.isGracePeriodActive()) {
+            serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.grace_period_changed", String.valueOf(announcedGracePeriod)).withStyle(ChatFormatting.YELLOW));
+        } else {
+            return;
+        }
+        UndeadNights.serverState.playersNotifiedAboutGracePeriod.add(serverPlayer.getUUID());
+        UndeadNights.serverState.setDirty();
     }
 }
