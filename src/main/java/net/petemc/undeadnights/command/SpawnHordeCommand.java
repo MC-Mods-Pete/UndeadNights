@@ -13,7 +13,6 @@ import net.petemc.undeadnights.config.MainConfig;
 
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,11 +52,11 @@ public class SpawnHordeCommand {
 
     private int spawnHorde(CommandSourceStack source) throws CommandSyntaxException {
         if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
-            Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_all"));
+            source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_all"));
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Command to spawn hordes for all players issued.");
                 if (MainConfig.getHordeWavesCanSpawnInCaves()) {
-                    Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. Finding a spawn location may take longer."));
+                    source.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. Finding a spawn location may take longer."));
                 }
             }
             for (Entity entity : source.getLevel().players()) {
@@ -68,7 +67,7 @@ public class SpawnHordeCommand {
                 }
             }
         } else {
-            Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
+            source.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
         }
         return 0;
     }
@@ -84,12 +83,12 @@ public class SpawnHordeCommand {
                     }
                 }
             }
-            Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde"));
+            source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde"));
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Command to spawn hordes for certain players issued.");
             }
         } else {
-            Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
+            source.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
         }
         return 0;
     }

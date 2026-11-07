@@ -227,6 +227,10 @@ public class SpawnProcess {
                 if (MainConfig.getPrintDebugMessages()) {
                     UndeadNights.LOGGER.info("Horde config variant 2 detected.");
                 }
+                if (HordeConfig.getHordes().isEmpty()) {
+                    UndeadNights.LOGGER.error("The horde config contains no hordes, no horde can be spawned.");
+                    return HordeSpawner.SpawnHordeResult.FAILED;
+                }
                 if (HordeSpawner.hordeIdFromHordesConfig == 0) {
                     UndeadNights.LOGGER.warn("Horde to spawn was set to 0, setting it to 1.");
                     HordeSpawner.hordeIdFromHordesConfig = 1;
@@ -243,7 +247,7 @@ public class SpawnProcess {
                 } else if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().isEmpty()) {
                     if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSelectionMode().equalsIgnoreCase("sequential")) {
                         UndeadNights.serverState.setPossibleHordesIndex(UndeadNights.serverState.getPossibleHordesIndex() + 1);
-                        if (UndeadNights.serverState.getPossibleHordesIndex() >= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size()) {
+                        if ((UndeadNights.serverState.getPossibleHordesIndex() < 0) || (UndeadNights.serverState.getPossibleHordesIndex() >= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size())) {
                             UndeadNights.serverState.setPossibleHordesIndex(0);
                         }
                         hordeIdToSpawn = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(UndeadNights.serverState.getPossibleHordesIndex()) - 1;
@@ -259,11 +263,16 @@ public class SpawnProcess {
                     }
                 }
 
-                if (hordeIdToSpawn >= HordeConfig.getHordes().size()) {
-                    if (MainConfig.getPrintDebugMessages()) {
-                        UndeadNights.LOGGER.error("Horde index {} from config is out of range, using default horde instead.", hordeIdToSpawn);
-                    }
+                // horde ids in the configs are 1-based, an invalid id (e.g. 0 or larger than the number of hordes)
+                // must not crash the server, use the default horde instead
+                if ((hordeIdToSpawn < 0) || (hordeIdToSpawn >= HordeConfig.getHordes().size())) {
+                    UndeadNights.LOGGER.warn("Horde id {} from the config is not valid (1 to {}), using the default horde instead.",
+                            hordeIdToSpawn + 1, HordeConfig.getHordes().size());
                     hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
+                    if ((hordeIdToSpawn < 0) || (hordeIdToSpawn >= HordeConfig.getHordes().size())) {
+                        UndeadNights.LOGGER.warn("Default horde id {} is not valid either, using horde 1 instead.", hordeIdToSpawn + 1);
+                        hordeIdToSpawn = 0;
+                    }
                 }
 
                 if (MainConfig.getPrintDebugMessages()) {
