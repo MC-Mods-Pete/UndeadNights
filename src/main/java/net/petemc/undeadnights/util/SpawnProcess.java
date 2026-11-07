@@ -283,7 +283,8 @@ public class SpawnProcess {
                     if (mobSpawnData.countMin() >= mobSpawnData.countMax()) {
                         mobCount = mobSpawnData.countMin();
                     } else {
-                        mobCount = randomSource.nextInt(mobSpawnData.countMin(), mobSpawnData.countMax());
+                        // countMax is inclusive
+                        mobCount = randomSource.nextIntBetweenInclusive(mobSpawnData.countMin(), mobSpawnData.countMax());
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Spawning {} {}", mobCount, mobSpawnData.mobId());
                         }
