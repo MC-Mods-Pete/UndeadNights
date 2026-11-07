@@ -19,6 +19,7 @@ import net.petemc.undeadnights.client.render.DemolitionZombieRenderer;
 import net.petemc.undeadnights.client.render.EliteZombieRenderer;
 import net.petemc.undeadnights.client.render.HordeZombieRenderer;
 import net.petemc.undeadnights.command.HordeMobsCommand;
+import net.petemc.undeadnights.command.SpawnHordeCommand;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfig;
@@ -138,12 +139,25 @@ public class UndeadNights {
 			UndeadNights.serverState.setLastMaxDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
 		}
 
+		// pending command hordes are not persisted, drop leftovers from a previous world/session
+		SpawnHordeCommand.clearAllPendingCommandHordes();
+
 		// check if the Grace Period in the config was changed
-		if (UndeadNights.serverState.getLastMaxGracePeriod() != MainConfig.getGracePeriodBeforeFirstHordeNight()) {
-			UndeadNights.serverState.setGracePeriod(MainConfig.getGracePeriodBeforeFirstHordeNight());
+		int newGracePeriod = MainConfig.getGracePeriodBeforeFirstHordeNight();
+		if (UndeadNights.serverState.getLastMaxGracePeriod() != newGracePeriod) {
+			UndeadNights.LOGGER.info("Grace period was changed in the config from {} to {} days, restarting the grace period.",
+					UndeadNights.serverState.getLastMaxGracePeriod(), newGracePeriod);
+			UndeadNights.serverState.setGracePeriod(newGracePeriod);
+			// the grace period only counts down while the days counter is at least 1
 			UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
-			UndeadNights.serverState.setIsNaturalSpawningOk(false);
-			UndeadNights.serverState.setLastMaxGracePeriod(MainConfig.getGracePeriodBeforeFirstHordeNight());
+			if (newGracePeriod > 0) {
+				UndeadNights.serverState.setIsNaturalSpawningOk(false);
+				// a horde night that was running when the server stopped must not continue during the new grace period
+				UndeadNights.serverState.setHordeNight(false);
+				UndeadNights.serverState.setSpawnBossHorde(false);
+			}
+			UndeadNights.serverState.setLastMaxGracePeriod(newGracePeriod);
+			UndeadNights.serverState.startGracePeriodNotice(newGracePeriod);
 		}
 
 		// check if the maximum number of hordes per night in the config was changed
@@ -158,12 +172,6 @@ public class UndeadNights {
 
 		if (!MainConfig.getNoNaturalSpawningBeforeFirstHordeNight()) {
 			UndeadNights.serverState.setIsNaturalSpawningOk(true);
-		}
-
-		// While the grace period is still running, no random hordes may fire.
-		// The flag is re-armed automatically on the first daytime tick after the grace ends.
-		if (UndeadNights.serverState.getGracePeriod() > 0) {
-			UndeadNights.serverState.setTryToSpawnRandomHorde(false);
 		}
 
 		if (MainConfig.getPrintDebugMessages()) {

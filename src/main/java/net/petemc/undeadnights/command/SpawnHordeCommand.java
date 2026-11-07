@@ -32,6 +32,10 @@ public class SpawnHordeCommand {
         pendingCommandHordePlayers.remove(playerUuid);
     }
 
+    public static void clearAllPendingCommandHordes() {
+        pendingCommandHordePlayers.clear();
+    }
+
     public SpawnHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
                 .requires(source -> source.hasPermission(2))

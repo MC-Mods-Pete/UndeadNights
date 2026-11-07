@@ -58,7 +58,7 @@ public class LureHordeMobsEffect extends MobEffect {
 
             // Do not let the Lure Horde effect spawn a horde while the grace period is still active.
             if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()
-                    && UndeadNights.serverState.getGracePeriod() <= 0) {
+                    && !UndeadNights.serverState.isGracePeriodActive()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
 

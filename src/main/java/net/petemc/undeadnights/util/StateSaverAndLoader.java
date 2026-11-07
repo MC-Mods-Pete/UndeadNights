@@ -41,6 +41,9 @@ public class StateSaverAndLoader extends SavedData {
     private double currentDamageScale = 0.0;
     private double currentArmorScale = 0.0;
     private double currentHordeScale = 0.0;
+    // grace period value announced to players after it was changed in the config, -1 = no notice
+    private int gracePeriodNotice = -1;
+    public HashSet<UUID> playersNotifiedAboutGracePeriod = new HashSet<UUID>();
     public HashSet<UUID> spawnedHordeMobs = new HashSet<UUID>();
     public HashSet<UUID> hordeMobsToRemove = new HashSet<UUID>();
     public HashSet<UUID> entitiesWithPendingHorde = new HashSet<UUID>();
@@ -71,6 +74,24 @@ public class StateSaverAndLoader extends SavedData {
     }
     public void setGracePeriod(int val) {
         this.gracePeriod = val;
+        this.setDirty();
+    }
+
+    public boolean isGracePeriodActive() {
+        return this.gracePeriod > 0;
+    }
+
+    public int getGracePeriodNotice() {
+        return this.gracePeriodNotice;
+    }
+    public void startGracePeriodNotice(int announcedGracePeriod) {
+        this.gracePeriodNotice = announcedGracePeriod;
+        this.playersNotifiedAboutGracePeriod.clear();
+        this.setDirty();
+    }
+    public void clearGracePeriodNotice() {
+        this.gracePeriodNotice = -1;
+        this.playersNotifiedAboutGracePeriod.clear();
         this.setDirty();
     }
 
@@ -301,6 +322,12 @@ public class StateSaverAndLoader extends SavedData {
         state.currentDamageScale = tag.getDouble("currentDamageScale");
         state.currentArmorScale = tag.getDouble("currentArmorScale");
         state.currentHordeScale = tag.getDouble("currentHordeScale");
+        state.gracePeriodNotice = tag.contains("gracePeriodNotice") ? tag.getInt("gracePeriodNotice") : -1;
+
+        CompoundTag notifiedPlayerUUIDs = tag.getCompound("playersNotifiedAboutGracePeriod");
+        notifiedPlayerUUIDs.getAllKeys().forEach(key -> {
+            state.playersNotifiedAboutGracePeriod.add(notifiedPlayerUUIDs.getUUID(key));
+        });
 
         CompoundTag mobUUIDs = tag.getCompound("spawnedHordeMobs");
         mobUUIDs.getAllKeys().forEach(key -> {
@@ -367,6 +394,13 @@ public class StateSaverAndLoader extends SavedData {
         tag.putDouble("currentDamageScale", currentDamageScale);
         tag.putDouble("currentArmorScale", currentArmorScale);
         tag.putDouble("currentHordeScale", currentHordeScale);
+        tag.putInt("gracePeriodNotice", gracePeriodNotice);
+
+        CompoundTag notifiedPlayerUUIDs = new CompoundTag();
+        playersNotifiedAboutGracePeriod.forEach((uuid) -> {
+            notifiedPlayerUUIDs.putUUID(uuid.toString(), uuid);
+        });
+        tag.put("playersNotifiedAboutGracePeriod", notifiedPlayerUUIDs);
 
         CompoundTag mobUUIDs = new CompoundTag();
         spawnedHordeMobs.forEach((uuid) -> {
