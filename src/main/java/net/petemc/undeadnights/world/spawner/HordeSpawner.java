@@ -40,7 +40,7 @@ public class HordeSpawner {
     public enum SpawnHordeResult {
         DONE,
         NOT_DONE_YET,
-        FAILED;
+        FAILED
     }
 
     public SpawnHordeResult spawnHorde(ServerLevel level, ServerPlayer player, RandomExtention randomSource) {
@@ -226,7 +226,7 @@ public class HordeSpawner {
         boolean itIsNight = normalizedTimeOfDay >= 12000 && normalizedTimeOfDay < 22500;
         boolean allDayLong = (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getAllDayLongHordeNights() && UndeadNights.serverState.getHordeNight() && (normalizedTimeOfDay >= 22500 || normalizedTimeOfDay < 11000));
 
-        int randomValue = 0;
+        int randomValue;
 
         boolean withinBossHordeTime = false;
         if (UndeadNights.serverState.getHordeNight()) {
@@ -335,7 +335,8 @@ public class HordeSpawner {
                             for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
                                 SpawnHordeResult randomHordeResult = spawnHorde(level, player, randomSource);
                                 if (randomHordeResult == SpawnHordeResult.FAILED) {
-                                    break;
+                                    // no spawn location for this player, the other players still get their random horde
+                                    continue;
                                 }
                                 if (randomHordeResult == SpawnHordeResult.NOT_DONE_YET) {
                                     // Cave search started across ticks – register the player in the
@@ -467,11 +468,16 @@ public class HordeSpawner {
                     } else {
                         player.sendSystemMessage(Component.translatable("message.undeadnights.horde_time_over"));
                     }
-                    if (UndeadNights.serverState.entitiesWithPendingWave.contains(player.getUUID())) {
-                        UndeadNights.serverState.entitiesWithPendingWave.remove(player.getUUID());
-                        UndeadNights.serverState.entitiesWithPendingHorde.remove(player.getUUID());
-                        SpawnHordeCommand.clearPendingCommandHorde(player.getUUID());
+                }
+                // drop the pending waves of all players, also of players that are offline, dead or in another
+                // dimension right now, otherwise their wave would spawn on the next login or respawn during the day
+                if (!UndeadNights.serverState.entitiesWithPendingWave.isEmpty()) {
+                    for (UUID playerUUID : UndeadNights.serverState.entitiesWithPendingWave.stream().toList()) {
+                        UndeadNights.serverState.entitiesWithPendingHorde.remove(playerUUID);
+                        SpawnHordeCommand.clearPendingCommandHorde(playerUUID);
                     }
+                    UndeadNights.serverState.entitiesWithPendingWave.clear();
+                    UndeadNights.serverState.setDirty();
                 }
                 UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
                 if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight() != 0) {
