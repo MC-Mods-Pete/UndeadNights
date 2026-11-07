@@ -38,7 +38,8 @@ public class LivingEntityMixin
                     RandomSource randomSource = player.level().random;
                     double rand = randomSource.nextDouble();
                     if (rand <= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getChanceForLureHordeEffect()) {
-                        if (!player.hasEffect(ModEffects.LURE_HORDE)) {
+                        // the Strong Lure Horde effect replaces the normal one, do not add it on top
+                        if (!player.hasEffect(ModEffects.LURE_HORDE) && !player.hasEffect(ModEffects.STRONG_LURE_HORDE)) {
                             if (player instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
                                 hordeLurePlayer.undeadnights_setHordeLureEffect(false);
                             }

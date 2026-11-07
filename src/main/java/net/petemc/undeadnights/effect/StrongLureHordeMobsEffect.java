@@ -30,10 +30,7 @@ public class StrongLureHordeMobsEffect extends MobEffect {
 
     @Override
     public boolean applyEffectTick(@NotNull LivingEntity pLivingEntity, int pAmplifier) {
-        if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isEnableLureHordeEffect()) {
-            return false;
-        }
-
+        // not gated by enableLureHordeEffect, that option only controls the lure effect caused by killing horde mobs
         if (!pLivingEntity.level().isClientSide()) {
             if (!(pLivingEntity instanceof ServerPlayer serverPlayer)) {
                 return false;
@@ -54,14 +51,15 @@ public class StrongLureHordeMobsEffect extends MobEffect {
             ServerLevel serverLevel = serverPlayer.serverLevel();
             UUID uuid = serverPlayer.getUUID();
 
-            // Do not let the Strong Lure Horde effect spawn a horde while the grace period is still active.
-            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()
+            // the Strong Lure Horde effect always spawns a horde (no chance roll) when its own option is enabled,
+            // but not while the grace period is active
+            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isStrongLureHordeEffectSpawnsHorde()
                     && !UndeadNights.serverState.isGracePeriodActive()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
-
-                    if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(serverPlayer.getUUID())) {
-                        UndeadNights.serverState.entitiesWithPendingHorde.add(serverPlayer.getUUID());
+                    UndeadNights.serverState.entitiesWithPendingHorde.add(uuid);
+                    if (debugMessages) {
+                        UndeadNights.LOGGER.info("Strong Lure Horde effect requested a horde for player " + uuid + ".");
                     }
                 }
             }

@@ -24,14 +24,17 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.server.command.ConfigCommand;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
+import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.command.*;
 import net.petemc.undeadnights.config.MainConfig;
+import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.EliteZombieEntity;
@@ -190,6 +193,23 @@ public class GameEvents {
         if (!event.getLevel().isClientSide() && event.getLevel() instanceof ServerLevel serverLevel) {
             boolean spawnMonsters = serverLevel.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
             UndeadNights.hordeSpawner.tick(serverLevel, spawnMonsters);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMobEffectAdded(MobEffectEvent.Added event) {
+        if (event.getEntity().level().isClientSide() || !(event.getEntity() instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+        if (event.getEffectInstance().is(ModEffects.STRONG_LURE_HORDE)) {
+            // the Strong Lure Horde effect replaces the normal Lure Horde effect
+            if (serverPlayer.hasEffect(ModEffects.LURE_HORDE)) {
+                serverPlayer.removeEffect(ModEffects.LURE_HORDE);
+            }
+            // every new Strong Lure Horde effect may trigger a horde and an immediate lure search again
+            if (serverPlayer instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
+                hordeLurePlayer.undeadnights_setHordeLureEffect(false);
+            }
         }
     }
 
