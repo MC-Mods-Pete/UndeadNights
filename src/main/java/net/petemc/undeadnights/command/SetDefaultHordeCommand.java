@@ -11,7 +11,6 @@ import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
-import java.util.Objects;
 
 public class SetDefaultHordeCommand {
     public SetDefaultHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -39,8 +38,7 @@ public class SetDefaultHordeCommand {
             message = "Please note: Horde config variant 1 does not support multiple horde configs, value is always 1";
         }
 
-        Objects.requireNonNull(source.getEntity())
-                .sendSystemMessage(Component.literal(message));
+        source.sendSystemMessage(Component.literal(message));
 
         if (MainConfig.getPrintDebugMessages()) {
             UndeadNights.LOGGER.info(message);
