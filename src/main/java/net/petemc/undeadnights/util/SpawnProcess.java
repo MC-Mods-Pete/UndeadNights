@@ -66,6 +66,7 @@ public class SpawnProcess {
         int randomValue;
         int spawnCounter = 0;
         double hordeSizeScale = getHordeSizeScale(level);
+        boolean spawnBossHorde = UndeadNights.serverState.isBossHordeFor(player.getUUID());
         BlockPos possibleSpawnLocation;
         boolean foundHordeSpawnLocation = false;
         int currentHordeCounter = UndeadNights.globalSpawnCounter;
@@ -237,7 +238,7 @@ public class SpawnProcess {
                     HordeSpawner.hordeIdFromHordesConfig = 1;
                 }
                 int hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
-                if (UndeadNights.serverState.isSpawnBossHorde()) {
+                if (spawnBossHorde) {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Boss horde spawn detected, spawning boss horde id {}.", UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getBossHordeId());
                     }
@@ -332,7 +333,7 @@ public class SpawnProcess {
                 if (spawnCounter != 0) {
                     if (MainConfig.getHordeSpawnedMessageAndSound()) {
                         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), UndeadNightsSounds.HORDE_SCREAM.get(), SoundSource.HOSTILE, 4.0F, 1);
-                        if (UndeadNights.serverState.isSpawnBossHorde()) {
+                        if (spawnBossHorde) {
                             //HordeSpawner.bossHordeSpawned = true;
                             player.sendSystemMessage(Component.translatable("message.undeadnights.boss_horde_spawned").withStyle(ChatFormatting.DARK_RED));
                         } else {

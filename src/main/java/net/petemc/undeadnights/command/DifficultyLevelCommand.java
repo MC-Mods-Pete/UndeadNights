@@ -8,6 +8,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyLevel;
 import net.petemc.undeadnights.config.difficulty.DifficultySettingDynamicScaling;
 
@@ -64,6 +65,7 @@ public class DifficultyLevelCommand {
         levelIndex--; // Adjust for 0-based index
         UndeadNights.difficultyConfig.setCurrentDifficultyLevel(difficultyLevels.get(levelIndex));
         UndeadNights.serverState.setCurrentDifficultyLevelIndex(levelIndex);
+        DifficultyConfig.rememberHordeNightSettings();
         UndeadNights.serverState.setPossibleHordesIndex(-1);
         HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
         HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
