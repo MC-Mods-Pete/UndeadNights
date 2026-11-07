@@ -2,7 +2,6 @@ package net.petemc.undeadnights.effect;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,10 +29,7 @@ public class StrongLureHordeMobsEffect extends MobEffect {
 
     @Override
     public void applyEffectTick(@NotNull LivingEntity pLivingEntity, int pAmplifier) {
-        if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isEnableLureHordeEffect()) {
-            return;
-        }
-
+        // not gated by enableLureHordeEffect, that option only controls the lure effect caused by killing horde mobs
         if (!pLivingEntity.level().isClientSide()) {
             if (!(pLivingEntity instanceof ServerPlayer serverPlayer)) {
                 return;
@@ -52,23 +48,17 @@ public class StrongLureHordeMobsEffect extends MobEffect {
             }
 
             ServerLevel serverLevel = serverPlayer.serverLevel();
-            RandomSource randomSource = serverPlayer.getRandom();
             UUID uuid = serverPlayer.getUUID();
 
-            // no Lure Horde hordes while the grace period is active
-            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()
+            // the Strong Lure Horde effect always spawns a horde (no chance roll) when its own option is enabled,
+            // but not while the grace period is active
+            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isStrongLureHordeEffectSpawnsHorde()
                     && !UndeadNights.serverState.isGracePeriodActive()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
-
-                    double rolledChance = randomSource.nextDouble();
-                    if (rolledChance < UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getChanceForLureEffectToSpawnHorde()) {
-                        UndeadNights.serverState.entitiesWithPendingHorde.add(uuid);
-                    } else {
-                        UndeadNights.serverState.entitiesWithReceivedHorde.add(uuid);
-                    }
+                    UndeadNights.serverState.entitiesWithPendingHorde.add(uuid);
                     if (debugMessages) {
-                        UndeadNights.LOGGER.info("Player " + uuid + " rolled a chance of " + rolledChance + " to spawn a horde.");
+                        UndeadNights.LOGGER.info("Strong Lure Horde effect requested a horde for player " + uuid + ".");
                     }
                 }
             }

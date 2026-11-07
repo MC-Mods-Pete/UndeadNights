@@ -20,6 +20,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.living.ZombieEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.Event;
@@ -27,8 +28,10 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.command.ConfigCommand;
 import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.command.*;
 import net.petemc.undeadnights.config.MainConfig;
+import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.EliteZombieEntity;
 import net.petemc.undeadnights.entity.HordeZombieEntity;
@@ -178,6 +181,23 @@ public class ForgeEvents {
         if (!event.level.isClientSide() && event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel serverLevel) {
             boolean spawnMonsters = serverLevel.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
             UndeadNights.hordeSpawner.tick(serverLevel, spawnMonsters);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMobEffectAdded(MobEffectEvent.Added event) {
+        if (event.getEntity().level().isClientSide() || !(event.getEntity() instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+        if (event.getEffectInstance().getEffect() == ModEffects.STRONG_LURE_HORDE.get()) {
+            // the Strong Lure Horde effect replaces the normal Lure Horde effect
+            if (serverPlayer.hasEffect(ModEffects.LURE_HORDE.get())) {
+                serverPlayer.removeEffect(ModEffects.LURE_HORDE.get());
+            }
+            // every new Strong Lure Horde effect may trigger a horde and an immediate lure search again
+            if (serverPlayer instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
+                hordeLurePlayer.undeadnights_setHordeLureEffect(false);
+            }
         }
     }
 
