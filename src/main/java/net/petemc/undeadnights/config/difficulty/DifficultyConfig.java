@@ -114,6 +114,16 @@ public class DifficultyConfig {
     public int getDifficultyConfigVersion() { return difficultyConfigVersion; }
     public void setDifficultyConfigVersion(int difficultyConfigVersion) { this.difficultyConfigVersion = difficultyConfigVersion; }
 
+    /**
+     * Stores the horde night values of the current difficulty level as the last known config values. Must be called
+     * after a difficulty level switch, otherwise the next server start treats the new values as a config change and
+     * resets the days counter and the wave counter.
+     */
+    public static void rememberHordeNightSettings() {
+        UndeadNights.serverState.setLastMaxDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
+        UndeadNights.serverState.setLastMaxHordesCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight());
+    }
+
     public boolean checkForDifficultyLevelSwitch(int currentDay, RandomExtention randomSource) {
         UndeadNights.serverState.setCurrentDayScaleCounter(UndeadNights.serverState.getCurrentDayScaleCounter()+1);
         if (UndeadNights.serverState.getCurrentDayScaleCounter() >= UndeadNights.difficultyConfig.getDynamicScaling().getDaysBetweenScaleIncreases().intValue()) {
@@ -153,6 +163,7 @@ public class DifficultyConfig {
             if (performSwitch) {
                 UndeadNights.difficultyConfig.setCurrentDifficultyLevel(nextDifficultyLevel);
                 UndeadNights.serverState.setCurrentDifficultyLevelIndex(UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1);
+                rememberHordeNightSettings();
                 HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
                 HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
                 UndeadNights.LOGGER.info("Switching to new difficulty level: {}", nextDifficultyLevel.getDifficultyName());

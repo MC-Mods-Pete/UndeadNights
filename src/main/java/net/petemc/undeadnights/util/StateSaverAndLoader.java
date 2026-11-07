@@ -34,6 +34,8 @@ public class StateSaverAndLoader extends SavedData {
     private boolean firstEliteZombieHasSpawned = false;
     private boolean firstDemolitionZombieHasSpawned = false;
     private boolean spawnBossHorde = false;
+    // the player the boss horde of the current horde night is meant for, null if there is none
+    private UUID bossHordePlayer = null;
     private long prevNormalizedTimeOfDay = 0;
     private double currentHealthScale = 0.0;
     private double currentSpeedScale = 0.0;
@@ -241,7 +243,20 @@ public class StateSaverAndLoader extends SavedData {
     public boolean isSpawnBossHorde() { return spawnBossHorde; }
     public void setSpawnBossHorde(boolean spawnBossHorde) {
         this.spawnBossHorde = spawnBossHorde;
+        if (!spawnBossHorde) {
+            this.bossHordePlayer = null;
+        }
         this.setDirty();
+    }
+
+    public void setBossHordePlayer(UUID playerUuid) {
+        this.bossHordePlayer = playerUuid;
+        this.setDirty();
+    }
+
+    // only the boss wave of the horde night spawns the boss horde, not lure, command or other pending hordes
+    public boolean isBossHordeFor(UUID playerUuid) {
+        return this.spawnBossHorde && (this.bossHordePlayer != null) && this.bossHordePlayer.equals(playerUuid);
     }
 
     public long getPrevNormalizedTimeOfDay() {
@@ -311,6 +326,7 @@ public class StateSaverAndLoader extends SavedData {
         state.firstEliteZombieHasSpawned = tag.getBoolean("firstEliteZombieHasSpawned");
         state.firstDemolitionZombieHasSpawned = tag.getBoolean("firstDemolitionZombieHasSpawned");
         state.spawnBossHorde = tag.getBoolean("spawnBossHorde");
+        state.bossHordePlayer = tag.hasUUID("bossHordePlayer") ? tag.getUUID("bossHordePlayer") : null;
         state.prevNormalizedTimeOfDay = tag.getLong("prevNormalizedTimeOfDay");
         state.currentHealthScale = tag.getDouble("currentHealthScale");
         state.currentSpeedScale = tag.getDouble("currentSpeedScale");
@@ -383,6 +399,9 @@ public class StateSaverAndLoader extends SavedData {
         tag.putBoolean("firstEliteZombieHasSpawned", firstEliteZombieHasSpawned);
         tag.putBoolean("firstDemolitionZombieHasSpawned", firstDemolitionZombieHasSpawned);
         tag.putBoolean("spawnBossHorde", spawnBossHorde);
+        if (bossHordePlayer != null) {
+            tag.putUUID("bossHordePlayer", bossHordePlayer);
+        }
         tag.putLong("prevNormalizedTimeOfDay", prevNormalizedTimeOfDay);
         tag.putDouble("currentHealthScale", currentHealthScale);
         tag.putDouble("currentSpeedScale", currentSpeedScale);

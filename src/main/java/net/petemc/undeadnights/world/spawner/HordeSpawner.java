@@ -180,6 +180,10 @@ public class HordeSpawner {
                             }
                             UndeadNights.serverState.entitiesWithPendingHorde.remove(playerUUID);
                             UndeadNights.serverState.entitiesWithReceivedHorde.add(playerUUID);
+                            if (UndeadNights.serverState.isBossHordeFor(playerUUID)) {
+                                // the boss horde was spawned (or failed), later hordes of this player are normal hordes
+                                UndeadNights.serverState.setBossHordePlayer(null);
+                            }
                             if (spawnTriggeredByCommand) {
                                 SpawnHordeCommand.clearPendingCommandHorde(playerUUID);
                             }
@@ -246,6 +250,7 @@ public class HordeSpawner {
                         randomValue = randomSource.nextInt(players.size());
                         ServerPlayer player = players.get(randomValue);
 
+                        UndeadNights.serverState.setBossHordePlayer(player.getUUID());
                         UndeadNights.serverState.entitiesWithPendingHorde.add(player.getUUID());
                         UndeadNights.serverState.entitiesWithPendingWave.add(player.getUUID());
                         UndeadNights.serverState.entitiesWithReceivedHorde.remove(player.getUUID());
@@ -424,6 +429,10 @@ public class HordeSpawner {
                 int playerWithHordes = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getNumberOfPlayersToGetHordePerHordeEvent();
                 boolean allPlayersGetHordes = (playerWithHordes == 0);
                 List<ServerPlayer> players = level.getPlayers(LivingEntity::isAlive);
+                if (players.isEmpty()) {
+                    // nobody can get a wave right now, keep the wave until a player is alive in the Overworld again
+                    return 0;
+                }
                 Collections.shuffle(players);
                 for (ServerPlayer player : players) {
                     if (!allPlayersGetHordes) {
