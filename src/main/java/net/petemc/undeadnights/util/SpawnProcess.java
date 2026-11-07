@@ -65,6 +65,7 @@ public class SpawnProcess {
             @org.jetbrains.annotations.Nullable BlockPos caveOverridePos) {
         int randomValue;
         int spawnCounter = 0;
+        double hordeSizeScale = getHordeSizeScale(level);
         BlockPos possibleSpawnLocation;
         boolean foundHordeSpawnLocation = false;
         int currentHordeCounter = UndeadNights.globalSpawnCounter;
@@ -182,7 +183,7 @@ public class SpawnProcess {
                 int waveMobCounter = 0;
 
 
-                int scaledHordeSize = (int) Math.round(HordeConfig.getMaxWaveSize() * (1.0 + UndeadNights.serverState.getCurrentHordeScale()));
+                int scaledHordeSize = (int) Math.round(HordeConfig.getMaxWaveSize() * (1.0 + hordeSizeScale));
                 scaledHordeSize =     (int) Math.round(scaledHordeSize * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
                 if (scaledHordeSize < 1) {
                     scaledHordeSize = 1;
@@ -290,7 +291,7 @@ public class SpawnProcess {
                             UndeadNights.LOGGER.info("Spawning {} {}", mobCount, mobSpawnData.mobId());
                         }
                     }
-                    int scaledMobCount = (int) Math.round(mobCount * (1.0 + UndeadNights.serverState.getCurrentHordeScale()));
+                    int scaledMobCount = (int) Math.round(mobCount * (1.0 + hordeSizeScale));
                     scaledMobCount =     (int) Math.round(scaledMobCount * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
                     if (scaledMobCount < 1) {
                         scaledMobCount = 1;
@@ -360,6 +361,23 @@ public class SpawnProcess {
         }
 
         return HordeSpawner.SpawnHordeResult.DONE;
+    }
+
+    /**
+     * Additional horde size from dynamic scaling: hordeScalePerPlayer for every player after the first one plus the
+     * day-based currentHordeScale, capped at maxHordeScale. 0 if dynamic scaling is disabled.
+     */
+    public static double getHordeSizeScale(ServerLevel level) {
+        if (!UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
+            return 0.0;
+        }
+        int playerCount = Math.max(1, level.players().size());
+        double hordeSizeScale = UndeadNights.difficultyConfig.getDynamicScaling().getHordeScalePerPlayer() * (playerCount - 1)
+                + UndeadNights.serverState.getCurrentHordeScale();
+        if (hordeSizeScale > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale()) {
+            hordeSizeScale = UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale();
+        }
+        return hordeSizeScale;
     }
 
     // spawn a single horde mob at the given location
