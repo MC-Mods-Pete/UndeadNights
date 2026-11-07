@@ -529,9 +529,9 @@ public class SpawnProcess {
 
                         Objects.requireNonNull(mob.getAttribute(Attributes.ARMOR))
                                 .addPermanentModifier(new AttributeModifier("Mob difficulty armor bonus", armorScaleFactor, AttributeModifier.Operation.MULTIPLY_TOTAL));
-
-                        mob.setHealth(mob.getMaxHealth());
                     }
+                    // the health modifiers only raise the max health, so the mob has to be healed up to it
+                    mob.setHealth(mob.getMaxHealth());
                 }
             }
             if (entity == null) {

@@ -89,6 +89,7 @@ public class DifficultyLevelCommand {
         UndeadNights.serverState.setCurrentSpeedScale(0.0f);
         UndeadNights.serverState.setCurrentDamageScale(0.0f);
         UndeadNights.serverState.setCurrentArmorScale(0.0f);
+        UndeadNights.serverState.setCurrentHordeScale(0.0);
         UndeadNights.serverState.setCurrentDayScaleCounter(0);
         source.sendSystemMessage(Component.literal("Dynamic difficulty scaling values and day counter have been reset."));
         return 1;
