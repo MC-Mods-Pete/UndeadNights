@@ -14,6 +14,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.petemc.undeadnights.client.render.DemolitionZombieRenderer;
 import net.petemc.undeadnights.client.render.EliteZombieRenderer;
@@ -87,6 +88,14 @@ public class UndeadNights {
 			event.accept(ModItems.ELITE_ZOMBIE_SPAWN_EGG.get());
 			event.accept(ModItems.DEMOLITION_ZOMBIE_SPAWN_EGG.get());
 		}
+	}
+
+	@SubscribeEvent
+	public void onServerAboutToStart(ServerAboutToStartEvent event) {
+		// the counter is static: in singleplayer it would carry over from the previous world, and horde mobs in chunks
+		// that are still loaded when a world is closed are saved without being unloaded, so they are never subtracted.
+		// Reset it before the new world loads its entities, every loaded horde mob is counted again when it joins.
+		UndeadNights.globalSpawnCounter = 0;
 	}
 
 	// You can use SubscribeEvent and let the Event Bus discover methods to call

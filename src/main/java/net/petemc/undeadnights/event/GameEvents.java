@@ -55,6 +55,7 @@ public class GameEvents {
                 if (UndeadNights.serverState.spawnedHordeMobs.contains(event.getEntity().getUUID())) {
                     if (UndeadNights.serverState.hordeMobsToRemove.contains(event.getEntity().getUUID())) {
                         UndeadNights.serverState.hordeMobsToRemove.remove(event.getEntity().getUUID());
+                        UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
                         event.getEntity().remove(Entity.RemovalReason.DISCARDED);
                         event.setCanceled(true);
                         if (MainConfig.getPrintDebugMessages()) {
@@ -92,7 +93,14 @@ public class GameEvents {
         if (!event.getLevel().isClientSide()) {
             if (UndeadNights.serverState != null) {
                 if (UndeadNights.serverState.spawnedHordeMobs.contains(event.getEntity().getUUID())) {
-                    if (event.getEntity().getRemovalReason() != null) {
+                    if (event.getEntity().getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION) {
+                        // the mob is copied to the new dimension with the same UUID and counted again when it joins there,
+                        // so it is subtracted here but stays in the list of horde mobs
+                        UndeadNights.globalSpawnCounter--;
+                        if (MainConfig.getPrintDebugMessages()) {
+                            UndeadNights.LOGGER.info("UNLOAD GlobalSpawnCount: {} {} {}", UndeadNights.globalSpawnCounter, Entity.RemovalReason.CHANGED_DIMENSION.name(), event.getEntity().getUUID());
+                        }
+                    } else if (event.getEntity().getRemovalReason() != null) {
                         if ((event.getEntity().getRemovalReason() == Entity.RemovalReason.KILLED) || (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED)) {
                             UndeadNights.globalSpawnCounter--;
                             UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
