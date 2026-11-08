@@ -9,6 +9,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -90,6 +91,14 @@ public class UndeadNights {
 			event.accept(ModItems.ELITE_ZOMBIE_SPAWN_EGG);
 			event.accept(ModItems.DEMOLITION_ZOMBIE_SPAWN_EGG);
 		}
+	}
+
+	@SubscribeEvent
+	public void onServerAboutToStart(ServerAboutToStartEvent event) {
+		// the counter is static: in singleplayer it would carry over from the previous world, and horde mobs in chunks
+		// that are still loaded when a world is closed are saved without being unloaded, so they are never subtracted.
+		// Reset it before the new world loads its entities, every loaded horde mob is counted again when it joins.
+		UndeadNights.globalSpawnCounter = 0;
 	}
 
 	// You can use SubscribeEvent and let the Event Bus discover methods to call
