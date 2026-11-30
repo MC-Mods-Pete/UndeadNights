@@ -19,15 +19,26 @@ public class DifficultyConfigLoader {
     public static boolean configWasNewlyCreated = false;
     private static boolean readingConfigFailed = false;
     private static String errorMessage = null;
+    private static String configFileName = DIFFICULTY_CONFIG_FILE.getName();
 
     public static void loadConfig() {
+        loadConfig(DIFFICULTY_CONFIG_FILE);
+    }
+
+    /**
+     * Loads the difficulty config from the given file (the GameTests load test files this way).
+     * All state of a previous load is reset first.
+     */
+    public static void loadConfig(File file) {
         UndeadNights.LOGGER.info("Loading {} difficulty config", UndeadNights.MOD_ID);
         readingConfigFailed = false;
         errorMessage = null;
+        configWasNewlyCreated = false;
+        configFileName = file.getName();
 
-         if (!DIFFICULTY_CONFIG_FILE.exists()) {
+         if (!file.exists()) {
              var defaultConfObject = DifficultyConfig.createDefaultConfigJsonObject();
-             try (FileWriter writer = new FileWriter(DIFFICULTY_CONFIG_FILE)) {
+             try (FileWriter writer = new FileWriter(file)) {
                  Gson gson = new GsonBuilder().setPrettyPrinting().create();
                  gson.toJson(defaultConfObject, writer);  // store objects in JSON
                  configWasNewlyCreated = true;
@@ -38,7 +49,7 @@ public class DifficultyConfigLoader {
 
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
-        try (FileReader reader = new FileReader(DIFFICULTY_CONFIG_FILE)) {
+        try (FileReader reader = new FileReader(file)) {
             DifficultyConfig loadedConfig = gson.fromJson(reader, DifficultyConfig.class);
             String problem = findStructuralProblem(loadedConfig);
             if (problem != null) {
@@ -57,7 +68,7 @@ public class DifficultyConfigLoader {
             setReadingConfigFailed(cause.getLocalizedMessage() != null ? cause.getLocalizedMessage() : cause.getClass().getSimpleName());
         }
         if (readingConfigFailed) {
-            UndeadNights.LOGGER.error("Failed to read difficulty config {}: {}", DIFFICULTY_CONFIG_FILE, errorMessage);
+            UndeadNights.LOGGER.error("Failed to read difficulty config {}: {}", file, errorMessage);
             UndeadNights.LOGGER.warn("Default difficulty values will be used.");
             // fall back to the built-in defaults, never to a partly read config
             UndeadNights.difficultyConfig = null;
@@ -111,7 +122,7 @@ public class DifficultyConfigLoader {
      */
     public static Component getReadingConfigFailedMessage() {
         String error = errorMessage == null ? "unknown error" : errorMessage.lines().findFirst().orElse(errorMessage);
-        return Component.translatable("message.undeadnights.difficulty_config_failed", DIFFICULTY_CONFIG_FILE.getName(), error)
+        return Component.translatable("message.undeadnights.difficulty_config_failed", configFileName, error)
                 .withStyle(ChatFormatting.YELLOW);
     }
 
