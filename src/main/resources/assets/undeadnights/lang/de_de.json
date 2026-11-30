@@ -22,6 +22,7 @@
 
   "message.undeadnights.days_of_grace_remaining": "%s Tage Schonfrist verbleiben!",
   "message.undeadnights.grace_period_changed": "Die Schonfrist wurde auf %s Tage geändert. Bis zu ihrem Ende spawnen keine Horden.",
+  "message.undeadnights.difficulty_config_failed": "Undead Nights: Die Schwierigkeits-Config %s konnte nicht gelesen werden, es gelten die Standardwerte!\nFehler: %s\nHilfe: https://github.com/MC-Mods-Pete/UndeadNights/wiki",
   "message.undeadnights.grace_period_disabled": "Die Schonfrist wurde aufgehoben.",
   "message.undeadnights.nights_remaining": "%s Nächte verbleiben, bis zur nächsten Nacht der Untoten!",
   "message.undeadnights.last_nights": "Die letzte Nacht bricht an, ehe die nächste Nacht der Untoten über uns hereinbricht!",

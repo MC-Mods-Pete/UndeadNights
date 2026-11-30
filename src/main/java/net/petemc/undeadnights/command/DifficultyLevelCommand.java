@@ -9,6 +9,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfig;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
 import net.petemc.undeadnights.config.difficulty.DifficultyLevel;
 import net.petemc.undeadnights.config.difficulty.DifficultySettingDynamicScaling;
 
@@ -53,6 +54,9 @@ public class DifficultyLevelCommand {
             + "Current armor scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentArmorScale()*100) + "%\n"
             + "Current horde scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentHordeScale()*100) + "%\n"
             ));
+        if (DifficultyConfigLoader.getReadingConfigFailed()) {
+            source.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
+        }
         return 1;
     }
 

@@ -22,6 +22,7 @@
 
   "message.undeadnights.days_of_grace_remaining": "%s days of grace period remaining!",
   "message.undeadnights.grace_period_changed": "The grace period was changed to %s days. No hordes will spawn until it is over.",
+  "message.undeadnights.difficulty_config_failed": "Undead Nights: the difficulty config %s could not be read, default values are used!\nError: %s\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki",
   "message.undeadnights.grace_period_disabled": "The grace period was disabled.",
   "message.undeadnights.nights_remaining": "%s nights remaining until the next Night of the Undead!",
   "message.undeadnights.last_nights": "This is the last night before the next Night of the Undead!",

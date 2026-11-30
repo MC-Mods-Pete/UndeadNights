@@ -8,6 +8,7 @@
   "item.undeadnights.demolition_zombie_spawn_egg": "Яйцо призыва зомби-разрушителя",
 
   "message.undeadnights.grace_period_changed": "Период отсрочки изменён на %s дн. До его окончания орды не будут появляться.",
+  "message.undeadnights.difficulty_config_failed": "Undead Nights: не удалось прочитать конфиг сложности %s, используются значения по умолчанию!\nОшибка: %s\nПодробнее: https://github.com/MC-Mods-Pete/UndeadNights/wiki",
   "message.undeadnights.grace_period_disabled": "Период отсрочки отключён.",
   "message.undeadnights.nights_remaining": "Осталось %s ночей до следующей ночи нежити.",
   "message.undeadnights.last_nights": "Это последняя ночь перед следующей ночью нежити!",

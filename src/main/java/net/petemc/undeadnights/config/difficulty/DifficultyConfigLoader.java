@@ -2,6 +2,8 @@ package net.petemc.undeadnights.config.difficulty;
 
 import com.google.gson.*;
 import com.google.gson.stream.MalformedJsonException;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
 
 import java.io.File;
@@ -13,9 +15,13 @@ import java.util.List;
 public class DifficultyConfigLoader {
     private static final File DIFFICULTY_CONFIG_FILE = new File("config/undeadnights_difficulty_config.json");
     public static boolean configWasNewlyCreated = false;
+    private static boolean readingConfigFailed = false;
+    private static String errorMessage = null;
 
     public static void loadConfig() {
         UndeadNights.LOGGER.info("Loading {} difficulty config", UndeadNights.MOD_ID);
+        readingConfigFailed = false;
+        errorMessage = null;
 
          if (!DIFFICULTY_CONFIG_FILE.exists()) {
              var defaultConfObject = DifficultyConfig.createDefaultConfigJsonObject();
@@ -31,20 +37,80 @@ public class DifficultyConfigLoader {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
         try (FileReader reader = new FileReader(DIFFICULTY_CONFIG_FILE)) {
-            UndeadNights.difficultyConfig = gson.fromJson(reader, DifficultyConfig.class);
-
-            if (UndeadNights.difficultyConfig.getDifficultyLevels() != null && !UndeadNights.difficultyConfig.getDifficultyLevels().isEmpty()) {
+            DifficultyConfig loadedConfig = gson.fromJson(reader, DifficultyConfig.class);
+            String problem = findStructuralProblem(loadedConfig);
+            if (problem != null) {
+                setReadingConfigFailed(problem);
+            } else {
+                UndeadNights.difficultyConfig = loadedConfig;
                 UndeadNights.difficultyConfig.setCurrentDifficultyLevel(UndeadNights.difficultyConfig.getDifficultyLevels().get(0));
                 UndeadNights.LOGGER.info("Setting current difficulty level to: {}", UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultyName());
             }
         } catch (Exception e) {
-            UndeadNights.LOGGER.error("Failed to read difficulty config with exception: {}", e.getLocalizedMessage());
-            if (e instanceof MalformedJsonException) {
+            // Gson wraps the actual parse error (e.g. MalformedJsonException), its message contains line and column
+            Throwable cause = (e instanceof JsonParseException && e.getCause() != null) ? e.getCause() : e;
+            if (cause instanceof MalformedJsonException) {
                 UndeadNights.LOGGER.error("The difficulty config file is malformed.");
             }
+            setReadingConfigFailed(cause.getLocalizedMessage() != null ? cause.getLocalizedMessage() : cause.getClass().getSimpleName());
+        }
+        if (readingConfigFailed) {
+            UndeadNights.LOGGER.error("Failed to read difficulty config {}: {}", DIFFICULTY_CONFIG_FILE, errorMessage);
             UndeadNights.LOGGER.warn("Default difficulty values will be used.");
+            // fall back to the built-in defaults, never to a partly read config
+            UndeadNights.difficultyConfig = null;
         }
         checkCompletenessOfDifficultyConfig();
+    }
+
+    private static void setReadingConfigFailed(String message) {
+        readingConfigFailed = true;
+        errorMessage = message;
+    }
+
+    /**
+     * Finds problems that Gson does not report as errors but that would crash the mod later. Gson reads an empty
+     * file as {@code null} and, being lenient, an extra comma in an array as a {@code null} element.
+     *
+     * @return a description of the problem, or {@code null} if the config can be used
+     */
+    private static String findStructuralProblem(DifficultyConfig config) {
+        if (config == null) {
+            return "the file is empty";
+        }
+        List<DifficultyLevel> levels = config.getDifficultyLevels();
+        if (levels == null || levels.isEmpty()) {
+            return "difficultyLevels is missing or empty, at least one difficulty level is required";
+        }
+        for (int i = 0; i < levels.size(); i++) {
+            DifficultyLevel level = levels.get(i);
+            if (level == null) {
+                return "difficultyLevels contains an empty entry at position " + (i + 1) + " (extra comma?)";
+            }
+            DifficultySettingsHordes hordes = level.getDifficultySettingsHordes();
+            if (hordes != null && hordes.getListOfPossibleHordes() != null && hordes.getListOfPossibleHordes().contains(null)) {
+                return "listOfPossibleHordes of difficulty level " + (i + 1) + " contains an empty entry (extra comma?)";
+            }
+        }
+        return null;
+    }
+
+    public static boolean getReadingConfigFailed() {
+        return readingConfigFailed;
+    }
+
+    public static String getErrorMessage() {
+        return errorMessage;
+    }
+
+    /**
+     * The warning shown in game (status, difficulty query, operator login) when the config could not be read.
+     * Only the first line of the parse error is shown, it contains the line and column of the problem.
+     */
+    public static Component getReadingConfigFailedMessage() {
+        String error = errorMessage == null ? "unknown error" : errorMessage.lines().findFirst().orElse(errorMessage);
+        return Component.translatable("message.undeadnights.difficulty_config_failed", DIFFICULTY_CONFIG_FILE.getName(), error)
+                .withStyle(ChatFormatting.YELLOW);
     }
 
     public static void updateDifficultyConfigVersionInFile(int newVersion) {
