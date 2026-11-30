@@ -859,4 +859,126 @@ public class UndeadNightsGameTests {
         }
         helper.succeed();
     }
+
+    // ================================================================ boss horde (PR #8)
+
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
+    private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned";
+
+    /** Difficulty config with the boss horde enabled (boss horde 2 = strays, normal horde 1 = husks). */
+    private static TestEnv bossHordeEnv(ServerLevel level) {
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        JsonObject hordes = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordes");
+        hordes.addProperty("bossHordeEnabled", true);
+        hordes.addProperty("bossHordeId", 2);
+        hordes.add("listOfPossibleHordes", ints(1));
+        return new TestEnv(level.getServer()).difficulty(difficulty)
+                .hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}, new String[]{"minecraft:stray", "2", "2"}));
+    }
+
+    /** Ids of the horde mobs spawned since {@code before} that have the player as target. */
+    private static List<String> hordeOf(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, ServerPlayer player) {
+        List<String> ids = new ArrayList<>();
+        for (UUID uuid : state.spawnedHordeMobs) {
+            if (!before.contains(uuid) && level.getEntity(uuid) instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == player) {
+                ids.add(id(mob));
+            }
+        }
+        return ids;
+    }
+
+    private static void discardHordeMobs(ServerLevel level, StateSaverAndLoader state) {
+        for (UUID uuid : List.copyOf(state.spawnedHordeMobs)) {
+            Entity entity = level.getEntity(uuid);
+            if (entity != null) entity.discard();
+        }
+    }
+
+    /**
+     * Horde night with three players: the boss wave goes to one player, at the same time another player gets a horde
+     * by command and the third one by a lure effect. Only the selected player gets the boss horde and the boss message.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void onlyTheSelectedPlayerGetsTheBossHorde(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = bossHordeEnv(level)) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            for (int i = 0; i < 3; i++) {
+                players.add(testPlayer(helper, CENTRE - 2 + 2 * i, CENTRE, new GameProfile(UUID.randomUUID(), "test-player-" + i)));
+            }
+            players.forEach(UndeadNightsGameTests::chatKeys); // drop the login messages
+            state.setHordeNight(true);
+            HordeSpawner.bossHordeTime = 21500;
+            state.setPrevNormalizedTimeOfDay(21499);
+            tickAt(level, 21500); // boss window of the horde night
+            check(state.isSpawnBossHorde(), "boss wave not triggered at bossHordeTime");
+            ServerPlayer boss = players.stream().filter(p -> state.isBossHordeFor(p.getUUID())).findFirst().orElse(null);
+            check(boss != null, "no player selected for the boss horde");
+            List<ServerPlayer> others = players.stream().filter(p -> p != boss).toList();
+            // the other two players get a horde in the same tick: one by command, one by a lure effect
+            List<Component> output = runAsConsole(level, "undeadnights spawn_horde " + others.get(0).getGameProfile().getName());
+            check(!hasKey(output, "command.failed"), "spawn_horde failed: " + text(output));
+            state.entitiesWithPendingHorde.add(others.get(1).getUUID()); // what the (strong) lure effect does
+            Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+            tickAt(level, 21501);
+            List<String> bossHorde = hordeOf(level, state, before, boss);
+            check(!bossHorde.isEmpty() && bossHorde.stream().allMatch("minecraft:stray"::equals), "selected player did not get the boss horde: " + bossHorde);
+            check(chatKeys(boss).contains(KEY_BOSS_HORDE_SPAWNED), "selected player did not get the boss horde message");
+            for (ServerPlayer other : others) {
+                List<String> horde = hordeOf(level, state, before, other);
+                check(!horde.isEmpty() && horde.stream().allMatch("minecraft:husk"::equals), other.getGameProfile().getName() + " did not get a normal horde: " + horde);
+                List<String> keys = chatKeys(other);
+                check(keys.contains(KEY_HORDE_SPAWNED) && !keys.contains(KEY_BOSS_HORDE_SPAWNED), other.getGameProfile().getName() + " got the wrong message: " + keys);
+            }
+            check(!state.isBossHordeFor(boss.getUUID()), "boss horde still pending after it was spawned");
+            // a later horde of the same night (e.g. a lure horde) is a normal horde again
+            state.entitiesWithReceivedHorde.remove(boss.getUUID());
+            state.entitiesWithPendingHorde.add(boss.getUUID());
+            Set<UUID> beforeSecond = new HashSet<>(state.spawnedHordeMobs);
+            tickAt(level, 21502);
+            List<String> second = hordeOf(level, state, beforeSecond, boss);
+            check(!second.isEmpty() && second.stream().allMatch("minecraft:husk"::equals), "second horde of the boss player is not a normal horde: " + second);
+        } finally {
+            level.setDayTime(time);
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            players.forEach(UndeadNightsGameTests::removePlayer);
+        }
+        helper.succeed();
+    }
+
+    /** The server is restarted after the boss wave was triggered but before it spawned: the boss horde still comes. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void bossHordeStillSpawnsAfterRestartInTheBossWindow(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        ServerPlayer player = null;
+        StateSaverAndLoader restarted = null;
+        try (TestEnv env = bossHordeEnv(level)) {
+            StateSaverAndLoader state = env.freshState();
+            player = testPlayer(helper, CENTRE, CENTRE);
+            chatKeys(player);
+            state.setHordeNight(true);
+            HordeSpawner.bossHordeTime = 21500;
+            state.setPrevNormalizedTimeOfDay(21499);
+            tickAt(level, 21500);
+            check(state.isBossHordeFor(player.getUUID()), "test setup: boss wave not triggered");
+            env.restartServer(TestEnv.saveAndLoad(state));
+            restarted = UndeadNights.serverState;
+            check(restarted.isBossHordeFor(player.getUUID()), "boss horde lost by the restart");
+            Set<UUID> before = new HashSet<>(restarted.spawnedHordeMobs);
+            tickAt(level, 21501);
+            List<String> horde = hordeOf(level, restarted, before, player);
+            check(!horde.isEmpty() && horde.stream().allMatch("minecraft:stray"::equals), "no boss horde after the restart: " + horde);
+            check(chatKeys(player).contains(KEY_BOSS_HORDE_SPAWNED), "no boss horde message after the restart");
+        } finally {
+            level.setDayTime(time);
+            if (restarted != null) discardHordeMobs(level, restarted);
+            if (player != null) removePlayer(player);
+        }
+        helper.succeed();
+    }
 }
