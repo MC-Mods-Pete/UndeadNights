@@ -108,7 +108,8 @@ public class UndeadNights {
 
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(event.getServer());
 
-		if (!DifficultyConfigLoader.configWasNewlyCreated) {
+		// a broken difficulty config file is left untouched, so the user can fix it
+		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {
 			int newDifficultyConfigVersion = DifficultyConfig.getCurrentDifficultyConfigVersion();
 			if (UndeadNights.difficultyConfig.getDifficultyConfigVersion() < newDifficultyConfigVersion) {
 				UndeadNights.LOGGER.info("Difficulty config file version is outdated {}, updating to new version {}", UndeadNights.difficultyConfig.getDifficultyConfigVersion(), newDifficultyConfigVersion);
