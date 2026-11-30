@@ -33,6 +33,7 @@ import net.neoforged.neoforge.server.command.ConfigCommand;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.command.*;
+import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
 import net.petemc.undeadnights.effect.ModEffects;
@@ -227,10 +228,14 @@ public class GameEvents {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || (UndeadNights.serverState == null) || !MainConfig.getUndeadNightsEnabled()) {
             return;
         }
-        // tell operators (and the singleplayer owner) on every login that the difficulty config is broken
-        if (DifficultyConfigLoader.getReadingConfigFailed()
-                && (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile()))) {
-            serverPlayer.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
+        // tell operators (and the singleplayer owner) on every login that a config file is broken
+        if (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile())) {
+            if (HordeConfig.getReadingConfigFailed()) {
+                serverPlayer.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
+            }
+            if (DifficultyConfigLoader.getReadingConfigFailed()) {
+                serverPlayer.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
+            }
         }
         // tell every player once that the grace period was changed in the config
         int announcedGracePeriod = UndeadNights.serverState.getGracePeriodNotice();

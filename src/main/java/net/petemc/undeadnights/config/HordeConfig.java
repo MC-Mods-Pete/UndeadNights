@@ -8,6 +8,9 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
 import org.jetbrains.annotations.NotNull;
 
@@ -43,7 +46,7 @@ public class HordeConfig {
                 gson.toJson(defaultConfObject, writer);  // store objects in JSON
             } catch (IOException e) {
                 readingConfigFailed = true;
-                errorMessage = e.getMessage();
+                errorMessage = describeError(e);
             }
         }
 
@@ -60,7 +63,7 @@ public class HordeConfig {
                     gson.toJson(json, writer);
                 } catch (Exception e) {
                     readingConfigFailed = true;
-                    errorMessage = e.getMessage();
+                    errorMessage = describeError(e);
                 }
                 var defaultConfObject = getJsonObject();
                 try (FileWriter writer = new FileWriter(CONFIG_FILE)) {
@@ -68,12 +71,12 @@ public class HordeConfig {
                     gson.toJson(defaultConfObject, writer);
                 } catch (Exception e) {
                     readingConfigFailed = true;
-                    errorMessage = e.getMessage();
+                    errorMessage = describeError(e);
                 }
             }
         } catch (Exception e) {
             readingConfigFailed = true;
-            errorMessage = e.getMessage();
+            errorMessage = describeError(e);
         }
 
         if (!readingConfigFailed) {
@@ -209,7 +212,7 @@ public class HordeConfig {
                 }
             } catch (Exception e) {
                 readingConfigFailed = true;
-                errorMessage = e.getMessage();
+                errorMessage = describeError(e);
             }
         }
 
@@ -297,5 +300,26 @@ public class HordeConfig {
 
     public static String getErrorMessage() {
         return errorMessage;
+    }
+
+    /**
+     * A short error text for the log and the in-game warning. Gson wraps the actual parse error (with line and column),
+     * a missing key or an empty file ends up as a NullPointerException.
+     */
+    private static String describeError(Exception e) {
+        Throwable cause = (e instanceof JsonParseException && e.getCause() != null) ? e.getCause() : e;
+        if (cause instanceof NullPointerException) {
+            return "a required value is missing or the file is empty";
+        }
+        return cause.getLocalizedMessage() != null ? cause.getLocalizedMessage() : cause.getClass().getSimpleName();
+    }
+
+    /**
+     * The warning shown in game (status, horde_mobs, operator login) when the horde config could not be read.
+     */
+    public static Component getReadingConfigFailedMessage() {
+        String error = errorMessage == null ? "unknown error" : errorMessage.lines().findFirst().orElse(errorMessage);
+        return Component.translatable("message.undeadnights.horde_config_failed", CONFIG_FILE.getName(), String.valueOf(maxWaveSize), error)
+                .withStyle(ChatFormatting.YELLOW);
     }
 }
