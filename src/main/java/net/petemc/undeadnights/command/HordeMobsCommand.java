@@ -80,7 +80,7 @@ public class HordeMobsCommand {
 
     private int printConfig(CommandSourceStack source) throws CommandSyntaxException {
         if (HordeConfig.getReadingConfigFailed()) {
-            source.sendSystemMessage(Component.literal("Reading the horde mob config failed!\nSpawning 15 default horde zombies instead.\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
             return 0;
         }
         StringBuilder message = new StringBuilder("Variant: " + HordeConfig.getConfigVariant() + "\n");

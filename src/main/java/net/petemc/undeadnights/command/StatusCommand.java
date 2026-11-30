@@ -2,7 +2,6 @@ package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -33,7 +32,7 @@ public class StatusCommand {
         source.sendSystemMessage(Component.literal(message));
 
         if (HordeConfig.getReadingConfigFailed()) {
-            source.sendSystemMessage(Component.literal("Reading horde config failed!\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
         }
         if (DifficultyConfigLoader.getReadingConfigFailed()) {
             source.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
