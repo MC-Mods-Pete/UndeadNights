@@ -18,6 +18,8 @@ public class DifficultyConfigLoader {
     private static boolean readingConfigFailed = false;
     private static String errorMessage = null;
     private static String configFileName = DIFFICULTY_CONFIG_FILE.getName();
+    // the file loaded last, the version update on server start writes to it
+    private static File configFile = DIFFICULTY_CONFIG_FILE;
 
     public static void loadConfig() {
         loadConfig(DIFFICULTY_CONFIG_FILE);
@@ -33,6 +35,7 @@ public class DifficultyConfigLoader {
         errorMessage = null;
         configWasNewlyCreated = false;
         configFileName = file.getName();
+        configFile = file;
 
          if (!file.exists()) {
              var defaultConfObject = DifficultyConfig.createDefaultConfigJsonObject();
@@ -125,12 +128,12 @@ public class DifficultyConfigLoader {
     }
 
     public static void updateDifficultyConfigVersionInFile(int newVersion) {
-        if (!DIFFICULTY_CONFIG_FILE.exists()) {
+        if (!configFile.exists()) {
             return;
         }
 
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
-        try (FileReader reader = new FileReader(DIFFICULTY_CONFIG_FILE)) {
+        try (FileReader reader = new FileReader(configFile)) {
             JsonObject configJson = gson.fromJson(reader, JsonObject.class);
             if (configJson == null) {
                 return;
@@ -142,7 +145,7 @@ public class DifficultyConfigLoader {
 
             configJson.addProperty("difficultyConfigVersion", newVersion);
 
-            try (FileWriter writer = new FileWriter(DIFFICULTY_CONFIG_FILE)) {
+            try (FileWriter writer = new FileWriter(configFile)) {
                 gson.toJson(configJson, writer);
             }
         } catch (Exception e) {
@@ -152,7 +155,7 @@ public class DifficultyConfigLoader {
 
     public static boolean checkAndFillDynamicScalingAndFirstLevelInConfigFile() {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
-        try (FileReader reader = new FileReader(DIFFICULTY_CONFIG_FILE)) {
+        try (FileReader reader = new FileReader(configFile)) {
             JsonObject configJson = gson.fromJson(reader, JsonObject.class);
             if (configJson == null) {
                 configJson = new JsonObject();
@@ -160,7 +163,7 @@ public class DifficultyConfigLoader {
 
             boolean changed = checkAndFillDynamicScalingAndFirstLevel(configJson);
             if (changed) {
-                try (FileWriter writer = new FileWriter(DIFFICULTY_CONFIG_FILE)) {
+                try (FileWriter writer = new FileWriter(configFile)) {
                     gson.toJson(configJson, writer);
                 }
             }
