@@ -80,6 +80,28 @@ final class TestEnv implements AutoCloseable {
         return this;
     }
 
+    /** Loads the difficulty config from a file that does not exist yet, like on the first start of the mod. */
+    TestEnv missingDifficultyFile() {
+        DIFFICULTY_FILE.delete();
+        DifficultyConfigLoader.loadConfig(DIFFICULTY_FILE);
+        difficultyLoaded = true;
+        return this;
+    }
+
+    /** Loads the horde mobs config from a file that does not exist yet, like on the first start of the mod. */
+    TestEnv missingHordeFile() {
+        HORDE_FILE.delete();
+        HordeConfig.loadConfig(HORDE_FILE);
+        HordeSpawner.hordeIdFromHordesConfig = HordeConfig.getDefaultHorde();
+        hordesLoaded = true;
+        return this;
+    }
+
+    /** The backup the horde config makes of a file with an older internalConfigVersion. */
+    static File hordeBackup(int version) {
+        return new File(HORDE_FILE.getPath() + "_back-" + version);
+    }
+
     /** A new, empty server state (as in a new world) that the mod uses until {@link #close()}. */
     StateSaverAndLoader freshState() {
         StateSaverAndLoader state = new StateSaverAndLoader();
@@ -116,6 +138,10 @@ final class TestEnv implements AutoCloseable {
         if (hordesLoaded) {
             HordeConfig.loadConfig();
             HORDE_FILE.delete();
+            File[] backups = HORDE_FILE.getAbsoluteFile().getParentFile().listFiles((dir, name) -> name.startsWith(HORDE_FILE.getName() + "_back-"));
+            if (backups != null) {
+                for (File backup : backups) backup.delete();
+            }
         }
         if (serverRestarted && serverState != null) {
             server.overworld().getDataStorage().set(UndeadNights.MOD_ID, serverState);
