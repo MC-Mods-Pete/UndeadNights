@@ -298,6 +298,14 @@ public class StateSaverAndLoader extends SavedData {
         this.setDirty();
     }
 
+    // The UUID sets above are public and changed in many places without setDirty(). If nothing else changed since the
+    // last save (e.g. the time of day stands still), those changes were not written. The state is small, so it is
+    // simply written on every save of the world.
+    @Override
+    public boolean isDirty() {
+        return true;
+    }
+
     public static Factory<StateSaverAndLoader> factory() {
         return new Factory<>(StateSaverAndLoader::new, StateSaverAndLoader::load, null);
     }
