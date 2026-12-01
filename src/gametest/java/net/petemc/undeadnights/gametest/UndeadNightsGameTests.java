@@ -214,15 +214,26 @@ public class UndeadNightsGameTests {
 
     /** Translation keys of all chat messages the server sent to the player so far. */
     static List<String> chatKeys(ServerPlayer player) {
-        EmbeddedChannel channel = CHANNELS.get(player);
         List<String> keys = new ArrayList<>();
-        Object msg;
-        while ((msg = channel.readOutbound()) != null) {
-            if (msg instanceof ClientboundSystemChatPacket packet && packet.content().getContents() instanceof TranslatableContents t) {
+        for (Component message : chatMessages(player)) {
+            if (message.getContents() instanceof TranslatableContents t) {
                 keys.add(t.getKey());
             }
         }
         return keys;
+    }
+
+    /** The chat messages the player got since the last call (also the ones without translation key). */
+    static List<Component> chatMessages(ServerPlayer player) {
+        EmbeddedChannel channel = CHANNELS.get(player);
+        List<Component> messages = new ArrayList<>();
+        Object msg;
+        while ((msg = channel.readOutbound()) != null) {
+            if (msg instanceof ClientboundSystemChatPacket packet) {
+                messages.add(packet.content());
+            }
+        }
+        return messages;
     }
 
     private static String translationKey(Component component) {
@@ -244,7 +255,7 @@ public class UndeadNightsGameTests {
     }
 
     /** Runs a command like the server console does (no entity, permission level 4) and returns its output. */
-    private static List<Component> runAsConsole(ServerLevel level, String command) {
+    static List<Component> runAsConsole(ServerLevel level, String command) {
         CapturingSource output = new CapturingSource();
         CommandSourceStack source = new CommandSourceStack(output, Vec3.ZERO, Vec2.ZERO, level, 4, "Server",
                 Component.literal("Server"), level.getServer(), null);
@@ -256,7 +267,7 @@ public class UndeadNightsGameTests {
         return messages.stream().anyMatch(m -> key.equals(translationKey(m)));
     }
 
-    private static String text(List<Component> messages) {
+    static String text(List<Component> messages) {
         StringBuilder sb = new StringBuilder();
         messages.forEach(m -> sb.append(m.getString()).append(" | "));
         return sb.toString();
@@ -319,7 +330,7 @@ public class UndeadNightsGameTests {
         return array;
     }
 
-    private static DifficultyLevel currentLevel() {
+    static DifficultyLevel currentLevel() {
         return UndeadNights.difficultyConfig.getCurrentDifficultyLevel();
     }
 
