@@ -25,6 +25,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -1130,5 +1131,78 @@ public class UndeadNightsGameTests {
             if (player != null) removePlayer(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * A horde mob goes to the End and back (like through a portal): it is copied to the other dimension with the same
+     * UUID, so the counter stays the same and the mob stays a horde mob. Killing it there subtracts it once.
+     * <p>
+     * In the game a mob only goes through a portal from a chunk where it is ticking, so the chunk where it arrives
+     * in the End is force loaded first; the test waits until it ticks entities and then runs in a single tick.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC, timeoutTicks = 400)
+    public static void spawnCounterIsCorrectAfterChangingDimensions(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel end = level.getServer().getLevel(net.minecraft.world.level.Level.END);
+        check(end != null, "test setup: the server has no End");
+        ChunkPos endChunk = new ChunkPos(ServerLevel.END_SPAWN_POINT);
+        boolean wasForced = end.getForcedChunks().contains(endChunk.toLong());
+        end.setChunkForced(endChunk.x, endChunk.z, true);
+        runWhen(helper, () -> end.isPositionEntityTicking(ServerLevel.END_SPAWN_POINT)
+                && level.isPositionEntityTicking(level.getSharedSpawnPos()), () -> {
+            try {
+                changeDimensionsAndCount(helper, end);
+            } finally {
+                if (!wasForced) end.setChunkForced(endChunk.x, endChunk.z, false);
+            }
+            helper.succeed();
+        });
+    }
+
+    /** Runs the action in the first tick in which the condition is true. */
+    private static void runWhen(GameTestHelper helper, java.util.function.BooleanSupplier condition, Runnable action) {
+        helper.runAfterDelay(1, () -> {
+            if (condition.getAsBoolean()) action.run();
+            else runWhen(helper, condition, action);
+        });
+    }
+
+    private static void changeDimensionsAndCount(GameTestHelper helper, ServerLevel end) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = null;
+        List<Entity> mobs = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}))) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            player = testPlayer(helper, CENTRE, CENTRE);
+            int counterBefore = UndeadNights.globalSpawnCounter;
+            mobs.addAll(spawnHorde(level, player, state));
+            check(mobs.size() == 2, "test setup: horde with " + mobs.size() + " mobs instead of 2");
+            int expected = counterBefore + 2;
+            check(UndeadNights.globalSpawnCounter == expected, "counter after the spawn: " + UndeadNights.globalSpawnCounter + ", expected " + expected);
+
+            Entity traveller = mobs.get(0);
+            UUID uuid = traveller.getUUID();
+            for (ServerLevel destination : new ServerLevel[]{end, level, end}) {
+                Entity moved = traveller.changeDimension(destination);
+                check(moved != null && moved.level() == destination, "horde mob did not change to " + destination.dimension().location());
+                check(moved.getUUID().equals(uuid), "horde mob has a new UUID after changing dimensions");
+                check(state.spawnedHordeMobs.contains(uuid), "horde mob is no longer a horde mob in " + destination.dimension().location());
+                check(UndeadNights.globalSpawnCounter == expected, "counter after changing to " + destination.dimension().location() + ": "
+                        + UndeadNights.globalSpawnCounter + ", expected " + expected);
+                mobs.set(0, moved);
+                traveller = moved;
+            }
+            traveller.remove(Entity.RemovalReason.KILLED); // killed in the End
+            check(UndeadNights.globalSpawnCounter == expected - 1, "counter after killing the mob in the End: " + UndeadNights.globalSpawnCounter + ", expected " + (expected - 1));
+            check(!state.spawnedHordeMobs.contains(uuid), "killed horde mob is still in the list of horde mobs");
+            mobs.get(1).remove(Entity.RemovalReason.KILLED);
+            check(UndeadNights.globalSpawnCounter == counterBefore, "counter after killing all horde mobs: " + UndeadNights.globalSpawnCounter + ", expected " + counterBefore);
+        } finally {
+            discard(mobs);
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            if (player != null) removePlayer(player);
+        }
     }
 }
