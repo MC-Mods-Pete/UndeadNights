@@ -107,6 +107,34 @@ public class HordeSpawner {
     }
 
 
+    /**
+     * Daily check of the day-based dynamic scaling, once per world day (1-based), independent of the automatic
+     * difficulty progression and of the players online. Counts the world days since the last check, or with
+     * dynamicScalingCountsWorldDays false one day if a living player was in the Overworld since the last check.
+     * The days only count while the dynamic scaling is enabled, so the scales do not grow in the background.
+     */
+    private static void checkDynamicScalingDay(int currentDay) {
+        int lastCheckDay = UndeadNights.serverState.getLastDynamicScalingCheckDay();
+        if (currentDay == lastCheckDay) {
+            return;
+        }
+        int days;
+        if (MainConfig.getDynamicScalingCountsWorldDays()) {
+            // first check (also in worlds from older versions) or the time was set back: only this day counts
+            days = ((lastCheckDay < 0) || (currentDay < lastCheckDay)) ? 1 : currentDay - lastCheckDay;
+        } else {
+            days = UndeadNights.serverState.isPlayerSeenSinceDynamicScalingCheck() ? 1 : 0;
+        }
+        UndeadNights.serverState.setLastDynamicScalingCheckDay(currentDay);
+        UndeadNights.serverState.setPlayerSeenSinceDynamicScalingCheck(false);
+        if ((days > 0) && UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
+            UndeadNights.difficultyConfig.addDynamicScalingDays(days);
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Dynamic scaling: {} day(s) counted on day {}, day counter {}", days, currentDay, UndeadNights.serverState.getCurrentDayScaleCounter());
+            }
+        }
+    }
+
     public int tick(ServerLevel level, boolean spawnMonsters) {
         // check if Horde Nights is enabled
         if (level.isClientSide()) {
@@ -220,6 +248,11 @@ public class HordeSpawner {
         }
         UndeadNights.serverState.setNightIsStarting((UndeadNights.serverState.getPrevNormalizedTimeOfDay() <  12000L) && (normalizedTimeOfDay >= 12000L));
         UndeadNights.serverState.setPrevNormalizedTimeOfDay(normalizedTimeOfDay);
+
+        // for the dynamic scaling with played days only (dynamicScalingCountsWorldDays false)
+        if (!level.getPlayers(LivingEntity::isAlive).isEmpty()) {
+            UndeadNights.serverState.setPlayerSeenSinceDynamicScalingCheck(true);
+        }
 
         // the notice about a changed grace period is no longer needed once the grace period is over
         if (UndeadNights.serverState.getNightIsStarting() && (UndeadNights.serverState.getGracePeriodNotice() >= 0)
@@ -512,6 +545,10 @@ public class HordeSpawner {
                     randomValue = randomSource.nextIntBetweenInclusive(21500, 22000); // default 21800
                 }
                 HordeSpawner.bossHordeTime = randomValue;
+            }
+
+            if (normalizedTimeOfDay >= 11500) {
+                checkDynamicScalingDay((int) (level.getDayTime() / 24000L) + 1);
             }
 
             if ((normalizedTimeOfDay >= 11500) && !level.getPlayers(LivingEntity::isAlive).isEmpty() && UndeadNights.automaticDifficultyProgressionActive) {

@@ -124,32 +124,27 @@ public class DifficultyConfig {
         UndeadNights.serverState.setLastMaxHordesCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight());
     }
 
-    public boolean checkForDifficultyLevelSwitch(int currentDay, RandomExtention randomSource) {
-        UndeadNights.serverState.setCurrentDayScaleCounter(UndeadNights.serverState.getCurrentDayScaleCounter()+1);
-        if (UndeadNights.serverState.getCurrentDayScaleCounter() >= UndeadNights.difficultyConfig.getDynamicScaling().getDaysBetweenScaleIncreases().intValue()) {
-            UndeadNights.serverState.setCurrentDayScaleCounter(0);
-            UndeadNights.serverState.setCurrentHealthScale(UndeadNights.serverState.getCurrentHealthScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysHealthScaleIncrease());
-            UndeadNights.serverState.setCurrentDamageScale(UndeadNights.serverState.getCurrentDamageScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysDamageScaleIncrease());
-            UndeadNights.serverState.setCurrentSpeedScale(UndeadNights.serverState.getCurrentSpeedScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysSpeedScaleIncrease());
-            UndeadNights.serverState.setCurrentArmorScale(UndeadNights.serverState.getCurrentArmorScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysArmorScaleIncrease());
-            UndeadNights.serverState.setCurrentHordeScale(UndeadNights.serverState.getCurrentHordeScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysHordeScaleIncrease());
-            if (UndeadNights.serverState.getCurrentHealthScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale()) {
-                UndeadNights.serverState.setCurrentHealthScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale());
-            }
-            if (UndeadNights.serverState.getCurrentDamageScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxDamageScale()) {
-                UndeadNights.serverState.setCurrentDamageScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxDamageScale());
-            }
-            if (UndeadNights.serverState.getCurrentSpeedScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxSpeedScale()) {
-                UndeadNights.serverState.setCurrentSpeedScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxSpeedScale());
-            }
-            if (UndeadNights.serverState.getCurrentArmorScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxArmorScale()) {
-                UndeadNights.serverState.setCurrentArmorScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxArmorScale());
-            }
-            if (UndeadNights.serverState.getCurrentHordeScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale()) {
-                UndeadNights.serverState.setCurrentHordeScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale());
-            }
+    /**
+     * Counts days for the day-based dynamic scaling: every daysBetweenScaleIncreases days all scales grow by their
+     * increase, each up to its maximum. Several days at once (days skipped with the time command) give one increase
+     * for every full period.
+     */
+    public void addDynamicScalingDays(int days) {
+        DifficultySettingDynamicScaling scaling = UndeadNights.difficultyConfig.getDynamicScaling();
+        int daysBetweenScaleIncreases = Math.max(1, scaling.getDaysBetweenScaleIncreases().intValue());
+        int dayCounter = UndeadNights.serverState.getCurrentDayScaleCounter() + days;
+        while (dayCounter >= daysBetweenScaleIncreases) {
+            dayCounter -= daysBetweenScaleIncreases;
+            UndeadNights.serverState.setCurrentHealthScale(Math.min(UndeadNights.serverState.getCurrentHealthScale() + scaling.getDaysHealthScaleIncrease(), scaling.getMaxHealthScale()));
+            UndeadNights.serverState.setCurrentDamageScale(Math.min(UndeadNights.serverState.getCurrentDamageScale() + scaling.getDaysDamageScaleIncrease(), scaling.getMaxDamageScale()));
+            UndeadNights.serverState.setCurrentSpeedScale(Math.min(UndeadNights.serverState.getCurrentSpeedScale() + scaling.getDaysSpeedScaleIncrease(), scaling.getMaxSpeedScale()));
+            UndeadNights.serverState.setCurrentArmorScale(Math.min(UndeadNights.serverState.getCurrentArmorScale() + scaling.getDaysArmorScaleIncrease(), scaling.getMaxArmorScale()));
+            UndeadNights.serverState.setCurrentHordeScale(Math.min(UndeadNights.serverState.getCurrentHordeScale() + scaling.getDaysHordeScaleIncrease(), scaling.getMaxHordeScale()));
         }
+        UndeadNights.serverState.setCurrentDayScaleCounter(dayCounter);
+    }
 
+    public boolean checkForDifficultyLevelSwitch(int currentDay, RandomExtention randomSource) {
         if (UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1 < UndeadNights.difficultyConfig.getDifficultyLevels().size()) {
             DifficultyLevel nextDifficultyLevel = UndeadNights.difficultyConfig.getDifficultyLevels().get(UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1);
             boolean performSwitch = currentDay >= nextDifficultyLevel.getMaxStartDay();

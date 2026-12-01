@@ -17,6 +17,8 @@ public class MainConfig
 
     public static boolean getRestartCountdownWhenHordeNightChanceFails() { return restartCountdownWhenHordeNightChanceFails; }
 
+    public static boolean getDynamicScalingCountsWorldDays() { return dynamicScalingCountsWorldDays; }
+
     public static boolean getSendHordeNightsCountdownMessage() {
         return sendHordeNightsCountdownMessage;
     }
@@ -184,6 +186,13 @@ public class MainConfig
             .comment("If true, the difficulty level will automatically progress over time | default: false")
             .define("enableAutomaticDifficultyProgression", true);
 
+    private static final ModConfigSpec.BooleanValue DYNAMIC_SCALING_COUNTS_WORLD_DAYS = BUILDER_SERVER
+            .comment("Only used if dynamicScalingEnabled is true in the difficulty config.")
+            .comment("If true, every day of the world counts for the day-based dynamic scaling, also days without players")
+            .comment("and days skipped with the time command.")
+            .comment("If false, only days on which a living player was in the Overworld count | default: true")
+            .define("dynamicScalingCountsWorldDays", true);
+
     private static final ModConfigSpec.BooleanValue PREVENT_DESPAWN_WHEN_INSIDE_MAX_TRACKING_RANGE = BUILDER_SERVER
             .comment("If true, horde mobs will not despawn when closer than the max tracking range | default: false")
             .define("preventDespawnWhenInsideMaxTrackingRange", false);
@@ -254,6 +263,7 @@ public class MainConfig
     private static int maxBlockLightLevelForMonsterSpawns = 0;
     private static boolean hordeNightsDisableSleeping = true;
     private static boolean enableAutomaticDifficultyProgression = true;
+    private static boolean dynamicScalingCountsWorldDays = true;
     private static boolean preventDespawnWhenInsideMaxTrackingRange = false;
     private static boolean securityCraftCompatibility = false;
     private static boolean hordeZombiesSpawnNaturally = true;
@@ -288,6 +298,7 @@ public class MainConfig
             maxBlockLightLevelForMonsterSpawns = MAX_BLOCK_LIGHT_LEVEL_FOR_MONSTER_SPAWNS.get();
             hordeNightsDisableSleeping = HORDE_NIGHTS_DISABLE_SLEEPING.get();
             enableAutomaticDifficultyProgression = ENABLE_AUTOMATIC_DIFFICULTY_PROGRESSION.get();
+            dynamicScalingCountsWorldDays = DYNAMIC_SCALING_COUNTS_WORLD_DAYS.get();
             preventDespawnWhenInsideMaxTrackingRange = PREVENT_DESPAWN_WHEN_INSIDE_MAX_TRACKING_RANGE.get();
             securityCraftCompatibility = SECURITY_CRAFT_COMPATIBILITY.get();
             hordeZombiesSpawnNaturally = HORDE_ZOMBIES_SPAWN_NATURALLY.get();

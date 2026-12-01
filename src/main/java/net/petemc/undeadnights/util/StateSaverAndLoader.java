@@ -23,6 +23,10 @@ public class StateSaverAndLoader extends SavedData {
     private int currentDifficultyLevelIndex = 0;
     private int currentDayScaleCounter = 0;
     private int lastMaxDayScaleCounter = 0;
+    // world day (1-based) of the last dynamic scaling check, -1 = no check yet (also worlds from older versions)
+    private int lastDynamicScalingCheckDay = -1;
+    // a living player was in the Overworld since the last dynamic scaling check
+    private boolean playerSeenSinceDynamicScalingCheck = false;
     private boolean hordeNight = false;
     private boolean nightIsStarting = false;
     private boolean firstWaveHasSpawned = false;
@@ -145,6 +149,20 @@ public class StateSaverAndLoader extends SavedData {
     public void setCurrentDayScaleCounter(int currentDayScaleCounter) {
         this.currentDayScaleCounter = currentDayScaleCounter;
         this.setDirty();
+    }
+
+    public int getLastDynamicScalingCheckDay() { return lastDynamicScalingCheckDay; }
+    public void setLastDynamicScalingCheckDay(int lastDynamicScalingCheckDay) {
+        this.lastDynamicScalingCheckDay = lastDynamicScalingCheckDay;
+        this.setDirty();
+    }
+
+    public boolean isPlayerSeenSinceDynamicScalingCheck() { return playerSeenSinceDynamicScalingCheck; }
+    public void setPlayerSeenSinceDynamicScalingCheck(boolean playerSeenSinceDynamicScalingCheck) {
+        if (this.playerSeenSinceDynamicScalingCheck != playerSeenSinceDynamicScalingCheck) {
+            this.playerSeenSinceDynamicScalingCheck = playerSeenSinceDynamicScalingCheck;
+            this.setDirty();
+        }
     }
 
     public int getLastMaxDayScaleCounter() { return lastMaxDayScaleCounter; }
@@ -327,6 +345,8 @@ public class StateSaverAndLoader extends SavedData {
         state.currentDifficultyLevelIndex = tag.getInt("currentDifficultyLevel");
         state.currentDayScaleCounter = tag.getInt("currentDayScaleCounter");
         state.lastMaxDayScaleCounter = tag.getInt("lastMaxDayScaleCounter");
+        state.lastDynamicScalingCheckDay = tag.contains("lastDynamicScalingCheckDay") ? tag.getInt("lastDynamicScalingCheckDay") : -1;
+        state.playerSeenSinceDynamicScalingCheck = tag.getBoolean("playerSeenSinceDynamicScalingCheck");
         state.hordeNight = tag.getBoolean("hordeNight");
         state.nightIsStarting = tag.getBoolean("nightIsStarting");
         state.firstWaveHasSpawned = tag.getBoolean("firstWaveHasSpawned");
@@ -400,6 +420,8 @@ public class StateSaverAndLoader extends SavedData {
         tag.putInt("currentDifficultyLevel", currentDifficultyLevelIndex);
         tag.putInt("currentDayScaleCounter", currentDayScaleCounter);
         tag.putInt("lastMaxDayScaleCounter", lastMaxDayScaleCounter);
+        tag.putInt("lastDynamicScalingCheckDay", lastDynamicScalingCheckDay);
+        tag.putBoolean("playerSeenSinceDynamicScalingCheck", playerSeenSinceDynamicScalingCheck);
         tag.putBoolean("hordeNight", hordeNight);
         tag.putBoolean("nightIsStarting", nightIsStarting);
         tag.putBoolean("firstWaveHasSpawned", firstWaveHasSpawned);
