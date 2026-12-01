@@ -214,9 +214,10 @@ public class UndeadNightsHordeNightTests {
     }
 
     /**
-     * chanceForHordeNight 0 with restartCountdownWhenHordeNightChanceFails (default): the night after the countdown is
-     * a normal night with a random horde, the countdown starts again and the next roll comes after
-     * daysBetweenHordeNights nights.
+     * restartCountdownWhenHordeNightChanceFails (default): chanceForHordeNight 0 makes the roll fail for sure. The night
+     * after the countdown is a normal night with a random horde and the countdown starts again. Then the chance is set
+     * to 100: the two countdown nights are still no horde nights (no roll in between), the horde night comes exactly
+     * daysBetweenHordeNights nights after the failed roll.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void failedHordeNightChanceRestartsTheCountdown(GameTestHelper helper) {
@@ -246,19 +247,20 @@ public class UndeadNightsHordeNightTests {
                 tickAt(level, 22500); // morning
                 check(state.getDaysCounter() == 3, "days counter in the morning " + state.getDaysCounter());
                 chatKeys(player);
+                // from now on every roll succeeds (the TestEnv loads the original config again when closed)
+                UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().setChanceForHordeNight(100);
                 tickAt(level, DAY + 11999);
                 tickAt(level, DAY + 12000);
-                check(state.getDaysCounter() == 2, "night 1 after the restart: days counter " + state.getDaysCounter());
+                check(!state.getHordeNight() && state.getDaysCounter() == 2, "night 1 after the restart: horde night " + state.getHordeNight() + ", days counter " + state.getDaysCounter());
                 check(chatKeys(player).contains(KEY_NIGHTS_REMAINING), "night 1 after the restart: no countdown message");
                 tickAt(level, 2 * DAY + 11999);
                 tickAt(level, 2 * DAY + 12000);
-                check(state.getDaysCounter() == 1, "night 2 after the restart: days counter " + state.getDaysCounter());
+                check(!state.getHordeNight() && state.getDaysCounter() == 1, "night 2 after the restart: horde night " + state.getHordeNight() + ", days counter " + state.getDaysCounter());
                 check(chatKeys(player).contains(KEY_LAST_NIGHT), "night 2 after the restart: no message about the last night");
                 tickAt(level, 3 * DAY + 11999);
                 tickAt(level, 3 * DAY + 12000);
-                check(!state.getHordeNight(), "night 3 after the restart: horde night with chanceForHordeNight 0");
-                check(state.getDaysCounter() == 3, "night 3 after the restart: countdown not restarted again, days counter " + state.getDaysCounter());
-                check(!chatKeys(player).contains(KEY_HORDE_NIGHT), "horde night message with chanceForHordeNight 0");
+                check(state.getHordeNight(), "night 3 after the restart is no horde night (days counter " + state.getDaysCounter() + ")");
+                check(chatKeys(player).contains(KEY_HORDE_NIGHT), "night 3 after the restart: no horde night message");
             } finally {
                 cleanUp(level, time, stateRef[0], players);
             }
