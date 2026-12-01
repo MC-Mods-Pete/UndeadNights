@@ -53,6 +53,11 @@ public class UndeadNightsHordeNightTests {
      * no random hordes, every horde one husk. {@code nights} changes the horde night settings of the first level.
      */
     private static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights) {
+        return nightEnv(level, nights, h -> {});
+    }
+
+    /** Like {@link #nightEnv(ServerLevel, Consumer)}, {@code hordes} changes the horde settings of the first level. */
+    private static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights, Consumer<JsonObject> hordesSettings) {
         JsonObject difficulty = TestEnv.defaultDifficulty();
         JsonObject first = TestEnv.level(difficulty, 0);
         JsonObject hordeNights = first.getAsJsonObject("difficultySettingsHordeNights");
@@ -70,6 +75,7 @@ public class UndeadNightsHordeNightTests {
         hordes.addProperty("bossHordeEnabled", false);
         hordes.addProperty("enableRandomHordes", false);
         hordes.add("listOfPossibleHordes", ints(1));
+        hordesSettings.accept(hordes);
         TestEnv env = new TestEnv(level.getServer()).difficulty(difficulty).hordes(hordesConfig(1, new String[]{"minecraft:husk", "1", "1"}));
         UndeadNights.automaticDifficultyProgressionActive = false; // restored by the TestEnv
         return env;
@@ -200,6 +206,88 @@ public class UndeadNightsHordeNightTests {
                 List<Long> waves = run(level, state, 12000, 13000, true);
                 check(!state.getHordeNight(), "horde night with chanceForHordeNight 0");
                 check(waves.isEmpty(), "waves without a horde night: " + waves);
+                check(!chatKeys(players.get(0)).contains(KEY_HORDE_NIGHT), "horde night message with chanceForHordeNight 0");
+            } finally {
+                cleanUp(level, time, stateRef[0], players);
+            }
+        });
+    }
+
+    /**
+     * chanceForHordeNight 0 with restartCountdownWhenHordeNightChanceFails (default): the night after the countdown is
+     * a normal night with a random horde, the countdown starts again and the next roll comes after
+     * daysBetweenHordeNights nights.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void failedHordeNightChanceRestartsTheCountdown(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        runTest(helper, () -> {
+            try (TestEnv env = nightEnv(level, n -> n.addProperty("chanceForHordeNight", 0), h -> {
+                     h.addProperty("enableRandomHordes", true);
+                     h.addProperty("chanceForRandomHorde", 100);
+                 });
+                 AutoCloseable restart = TestConfig.override("restartCountdownWhenHordeNightChanceFails", true);
+                 AutoCloseable countdown = TestConfig.override("sendHordeNightsCountdownMessage", true)) {
+                StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                stateRef[0] = state;
+                players.addAll(players(helper, 1));
+                ServerPlayer player = players.get(0);
+                Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                tickAt(level, 12000);
+                check(!state.getHordeNight(), "horde night with chanceForHordeNight 0");
+                check(state.getDaysCounter() == 3, "countdown not restarted after the failed chance: days counter " + state.getDaysCounter());
+                run(level, state, 12001, 12100, false);
+                check(!hordeOf(level, state, before, player).isEmpty(), "no random horde in the night after the failed chance");
+                discardHordeMobs(level, state);
+                tickAt(level, 22499);
+                tickAt(level, 22500); // morning
+                check(state.getDaysCounter() == 3, "days counter in the morning " + state.getDaysCounter());
+                chatKeys(player);
+                tickAt(level, DAY + 11999);
+                tickAt(level, DAY + 12000);
+                check(state.getDaysCounter() == 2, "night 1 after the restart: days counter " + state.getDaysCounter());
+                check(chatKeys(player).contains(KEY_NIGHTS_REMAINING), "night 1 after the restart: no countdown message");
+                tickAt(level, 2 * DAY + 11999);
+                tickAt(level, 2 * DAY + 12000);
+                check(state.getDaysCounter() == 1, "night 2 after the restart: days counter " + state.getDaysCounter());
+                check(chatKeys(player).contains(KEY_LAST_NIGHT), "night 2 after the restart: no message about the last night");
+                tickAt(level, 3 * DAY + 11999);
+                tickAt(level, 3 * DAY + 12000);
+                check(!state.getHordeNight(), "night 3 after the restart: horde night with chanceForHordeNight 0");
+                check(state.getDaysCounter() == 3, "night 3 after the restart: countdown not restarted again, days counter " + state.getDaysCounter());
+                check(!chatKeys(player).contains(KEY_HORDE_NIGHT), "horde night message with chanceForHordeNight 0");
+            } finally {
+                cleanUp(level, time, stateRef[0], players);
+            }
+        });
+    }
+
+    /**
+     * chanceForHordeNight 0 without restartCountdownWhenHordeNightChanceFails: the countdown stays at 0 and the
+     * chance is rolled again in the next night.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void failedHordeNightChanceIsRolledAgainWithoutRestart(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        runTest(helper, () -> {
+            try (TestEnv env = nightEnv(level, n -> n.addProperty("chanceForHordeNight", 0));
+                 AutoCloseable restart = TestConfig.override("restartCountdownWhenHordeNightChanceFails", false)) {
+                StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                stateRef[0] = state;
+                players.addAll(players(helper, 1));
+                for (int night = 0; night < 2; night++) {
+                    tickAt(level, night * DAY + 11999);
+                    tickAt(level, night * DAY + 12000);
+                    check(!state.getHordeNight(), "night " + night + ": horde night with chanceForHordeNight 0");
+                    check(state.getDaysCounter() == 0, "night " + night + ": countdown restarted, days counter " + state.getDaysCounter());
+                    tickAt(level, night * DAY + 22500); // morning
+                }
                 check(!chatKeys(players.get(0)).contains(KEY_HORDE_NIGHT), "horde night message with chanceForHordeNight 0");
             } finally {
                 cleanUp(level, time, stateRef[0], players);

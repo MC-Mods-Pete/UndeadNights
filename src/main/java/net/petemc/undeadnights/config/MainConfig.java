@@ -15,6 +15,8 @@ public class MainConfig
 
     public static int getGracePeriodBeforeFirstHordeNight() { return gracePeriodBeforeFirstHordeNight; }
 
+    public static boolean getRestartCountdownWhenHordeNightChanceFails() { return restartCountdownWhenHordeNightChanceFails; }
+
     public static boolean getSendHordeNightsCountdownMessage() {
         return sendHordeNightsCountdownMessage;
     }
@@ -118,6 +120,13 @@ public class MainConfig
             .comment("Note: if the grace period is set to 0 the first horde night will occur after")
             .comment("the number of days set with daysBetweenHordeNights below.")
             .defineInRange("gracePeriod", 0, 0, Integer.MAX_VALUE);
+
+    private static final ForgeConfigSpec.BooleanValue RESTART_COUNTDOWN_WHEN_HORDE_NIGHT_CHANCE_FAILS = BUILDER_SERVER
+            .comment("Only used if chanceForHordeNight is below 100.")
+            .comment("If true and the night after the countdown does not become a horde night (chanceForHordeNight),")
+            .comment("the countdown starts again and the next chance comes after daysBetweenHordeNights days.")
+            .comment("If false, the chance is rolled again every night until a horde night happens | default: true")
+            .define("restartCountdownWhenHordeNightChanceFails", true);
 
     private static final ForgeConfigSpec.BooleanValue SEND_HORDE_NIGHTS_COUNTDOWN_MESSAGE = BUILDER_SERVER
             .comment("If true, each night a message will be sent to the player with how many nights are left before the next Horde Night | default: false")
@@ -229,6 +238,7 @@ public class MainConfig
 
     private static boolean undeadNightsEnabled = true;
     private static int gracePeriodBeforeFirstHordeNight = 0;
+    private static boolean restartCountdownWhenHordeNightChanceFails = true;
     private static boolean sendHordeNightsCountdownMessage = false;
     private static boolean hordeSpawnedMessageAndSound = true;
     private static int distanceMin = 70;
@@ -262,6 +272,7 @@ public class MainConfig
             UndeadNights.LOGGER.info("Loading {} server config", UndeadNights.MOD_ID);
             undeadNightsEnabled = UNDEAD_NIGHTS_ENABLED.get();
             gracePeriodBeforeFirstHordeNight = GRACE_PERIOD.get();
+            restartCountdownWhenHordeNightChanceFails = RESTART_COUNTDOWN_WHEN_HORDE_NIGHT_CHANCE_FAILS.get();
             sendHordeNightsCountdownMessage = SEND_HORDE_NIGHTS_COUNTDOWN_MESSAGE.get();
             hordeSpawnedMessageAndSound = HORDE_SPAWNED_MESSAGE_AND_SOUND.get();
             distanceMin = DISTANCE_MIN.get();
