@@ -74,15 +74,15 @@ import java.util.WeakHashMap;
 @GameTestHolder(UndeadNights.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class UndeadNightsGameTests {
-    private static final String TEMPLATE = "platform";
+    static final String TEMPLATE = "platform";
     /**
      * Relative height to stand on the platform. The structure is placed one block above the structure block,
      * which is the origin of relative positions, so the stone floor is at relative y = 1.
      */
     private static final double FLOOR_TOP = 2;
     /** Centre of the 24 x 24 platform. */
-    private static final double CENTRE = 12.5;
-    private static final String SYNC = "undeadnights_sync";
+    static final double CENTRE = 12.5;
+    static final String SYNC = "undeadnights_sync";
     private static final String LURE = "undeadnights_lure";
     private static final String GRACE_LURE = "undeadnights_grace_lure";
 
@@ -171,7 +171,7 @@ public class UndeadNightsGameTests {
         return testPlayer(helper, x, z, new GameProfile(UUID.randomUUID(), "test-player"));
     }
 
-    private static ServerPlayer testPlayer(GameTestHelper helper, double x, double z, GameProfile profile) {
+    static ServerPlayer testPlayer(GameTestHelper helper, double x, double z, GameProfile profile) {
         ServerLevel level = helper.getLevel();
         ServerPlayer player = new ServerPlayer(level.getServer(), level, profile);
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
@@ -205,7 +205,7 @@ public class UndeadNightsGameTests {
         }
     }
 
-    private static void removePlayer(ServerPlayer player) {
+    static void removePlayer(ServerPlayer player) {
         if (!player.hasDisconnected()) {
             player.getServer().getPlayerList().remove(player);
         }
@@ -213,7 +213,7 @@ public class UndeadNightsGameTests {
     }
 
     /** Translation keys of all chat messages the server sent to the player so far. */
-    private static List<String> chatKeys(ServerPlayer player) {
+    static List<String> chatKeys(ServerPlayer player) {
         EmbeddedChannel channel = CHANNELS.get(player);
         List<String> keys = new ArrayList<>();
         Object msg;
@@ -294,12 +294,12 @@ public class UndeadNightsGameTests {
         return String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(entity.getType()));
     }
 
-    private static void check(boolean condition, String message) {
+    static void check(boolean condition, String message) {
         if (!condition) throw new GameTestAssertException(message);
     }
 
     /** Horde mobs config variant 2. Each horde is {@code {mobId, countMin, countMax}}. */
-    private static String hordesConfig(int defaultHordeId, String[]... hordes) {
+    static String hordesConfig(int defaultHordeId, String[]... hordes) {
         StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"configVariant\": 2,\n  \"internalConfigVersion\": 1,\n  \"defaultHordeId\": ").append(defaultHordeId).append(",\n  \"hordes\": [\n");
         for (int i = 0; i < hordes.length; i++) {
@@ -313,7 +313,7 @@ public class UndeadNightsGameTests {
         return sb.toString();
     }
 
-    private static JsonArray ints(int... values) {
+    static JsonArray ints(int... values) {
         JsonArray array = new JsonArray();
         for (int v : values) array.add(v);
         return array;
@@ -741,7 +741,7 @@ public class UndeadNightsGameTests {
     // ================================================================ horde night logic (PR #1, #5, #8)
 
     /** Sets the time of day and runs the horde night logic once, like a level tick with doMobSpawning on. */
-    private static void tickAt(ServerLevel level, long dayTime) {
+    static void tickAt(ServerLevel level, long dayTime) {
         level.setDayTime(dayTime);
         UndeadNights.hordeSpawner.tick(level, true);
     }
@@ -885,7 +885,7 @@ public class UndeadNightsGameTests {
     }
 
     /** Ids of the horde mobs spawned since {@code before} that have the player as target. */
-    private static List<String> hordeOf(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, ServerPlayer player) {
+    static List<String> hordeOf(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, ServerPlayer player) {
         List<String> ids = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
             if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob && mob.getTarget() == player) {
@@ -895,7 +895,7 @@ public class UndeadNightsGameTests {
         return ids;
     }
 
-    private static void discardHordeMobs(ServerLevel level, StateSaverAndLoader state) {
+    static void discardHordeMobs(ServerLevel level, StateSaverAndLoader state) {
         for (UUID uuid : List.copyOf(state.spawnedHordeMobs)) {
             Entity entity = level.getEntity(uuid);
             if (entity != null) entity.discard();
