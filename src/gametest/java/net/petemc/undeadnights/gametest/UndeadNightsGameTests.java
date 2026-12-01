@@ -51,6 +51,7 @@ import net.petemc.undeadnights.util.StateSaverAndLoader;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -1204,5 +1205,158 @@ public class UndeadNightsGameTests {
             if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
             if (player != null) removePlayer(player);
         }
+    }
+
+    // ================================================================ server state (save file)
+
+    /** A data storage in its own folder: saves and loads the state through a file, like the world does. */
+    private static net.minecraft.world.level.storage.DimensionDataStorage storageIn(MinecraftServer server, java.nio.file.Path folder) {
+        return new net.minecraft.world.level.storage.DimensionDataStorage(folder.toFile(), server.getFixerUpper());
+    }
+
+    /** Saves the state to a file in the folder (only if it is marked as changed, like an autosave) and loads it from there. */
+    private static StateSaverAndLoader saveToFileAndLoad(MinecraftServer server, java.nio.file.Path folder, StateSaverAndLoader state) {
+        net.minecraft.world.level.storage.DimensionDataStorage storage = storageIn(server, folder);
+        storage.set(UndeadNights.MOD_ID, state);
+        storage.save();
+        StateSaverAndLoader loaded = storageIn(server, folder).get(StateSaverAndLoader::load, UndeadNights.MOD_ID);
+        check(loaded != null, "no state file was written");
+        return loaded;
+    }
+
+    private static java.nio.file.Path tempFolder() {
+        try {
+            return Files.createTempDirectory("undeadnights-gametest-state");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void deleteFolder(java.nio.file.Path folder) {
+        try (java.util.stream.Stream<java.nio.file.Path> files = Files.walk(folder)) {
+            files.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+        } catch (java.io.IOException e) {
+            UndeadNights.LOGGER.warn("Could not delete {}", folder, e);
+        }
+    }
+
+    /** All fields of the state class (not the dirty flag of SavedData). */
+    private static List<Field> stateFields() {
+        List<Field> fields = new ArrayList<>();
+        for (Field f : StateSaverAndLoader.class.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            f.setAccessible(true);
+            fields.add(f);
+        }
+        return fields;
+    }
+
+    /**
+     * Every field of the state gets a value that differs from its default, the state is saved to a file and loaded
+     * again: all fields must have the same value. A new field that is not saved or not loaded makes this test fail.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void everyStateFieldSurvivesSaveAndLoad(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        java.nio.file.Path folder = tempFolder();
+        try {
+            StateSaverAndLoader state = new StateSaverAndLoader();
+            StateSaverAndLoader defaults = new StateSaverAndLoader();
+            int n = 0;
+            for (Field f : stateFields()) {
+                n++;
+                Class<?> type = f.getType();
+                Object value;
+                if (type == int.class) value = 1000 + n;
+                else if (type == long.class) value = 100000L + n;
+                else if (type == double.class) value = n + 0.25;
+                else if (type == boolean.class) value = !f.getBoolean(defaults);
+                else if (type == UUID.class) value = UUID.randomUUID();
+                else if (Set.class.isAssignableFrom(type)) value = new HashSet<>(Set.of(UUID.randomUUID(), UUID.randomUUID()));
+                else throw new GameTestAssertException("field " + f.getName() + " has a type the test does not know: " + type.getName());
+                if (type == boolean.class || type == UUID.class) {
+                    f.set(state, value);
+                } else if (Set.class.isAssignableFrom(type)) {
+                    @SuppressWarnings("unchecked") Set<UUID> set = (Set<UUID>) f.get(state);
+                    set.addAll((Set<UUID>) value);
+                } else {
+                    f.set(state, value);
+                }
+            }
+            state.setDirty();
+            StateSaverAndLoader loaded = saveToFileAndLoad(server, folder, state);
+            List<String> lost = new ArrayList<>();
+            for (Field f : stateFields()) {
+                if (!java.util.Objects.equals(f.get(state), f.get(loaded))) {
+                    lost.add(f.getName() + " (saved " + f.get(state) + ", loaded " + f.get(loaded) + ")");
+                }
+            }
+            check(lost.isEmpty(), "fields not saved or not loaded: " + lost);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            deleteFolder(folder);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A horde requested by command while the time of day does not change (doDaylightCycle false): the pending horde and
+     * the spawned horde mobs must be in the next save, also when nothing else in the state changed since the last save.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void hordeSpawnedWhileTimeStandsStillIsSaved(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        java.nio.file.Path folder = tempFolder();
+        ServerPlayer player = null;
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = new TestEnv(server).hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}))) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            player = testPlayer(helper, CENTRE, CENTRE);
+            state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L); // the time of day does not change
+            net.minecraft.world.level.storage.DimensionDataStorage storage = storageIn(server, folder);
+            storage.set(UndeadNights.MOD_ID, state);
+            storage.save(); // autosave, nothing changes in the state after it except the horde
+
+            List<Component> output = runAsConsole(level, "undeadnights spawn_horde " + player.getGameProfile().getName());
+            check(!hasKey(output, "command.failed"), "spawn_horde failed: " + text(output));
+            StateSaverAndLoader afterCommand = saveToFileAndLoad(server, folder, state);
+            check(afterCommand.entitiesWithPendingHorde.contains(player.getUUID()), "the pending horde of the command is not in the save");
+
+            Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+            UndeadNights.hordeSpawner.tick(level, true); // same time of day: only the pending horde is processed
+            List<UUID> spawned = state.spawnedHordeMobs.stream().filter(u -> !before.contains(u)).toList();
+            check(spawned.size() == 2, "test setup: " + spawned.size() + " horde mobs spawned instead of 2");
+            StateSaverAndLoader afterSpawn = saveToFileAndLoad(server, folder, state);
+            check(afterSpawn.spawnedHordeMobs.containsAll(spawned), "the spawned horde mobs are not in the save");
+            check(!afterSpawn.entitiesWithPendingHorde.contains(player.getUUID()), "the horde is still pending in the save");
+        } finally {
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            if (player != null) removePlayer(player);
+            deleteFolder(folder);
+        }
+        helper.succeed();
+    }
+
+    /** A save from 2.2.x has none of the keys added in 2.3.0: the state loads with their defaults. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void stateFromAnOlderVersionLoadsWithDefaults(GameTestHelper helper) {
+        StateSaverAndLoader state = new StateSaverAndLoader();
+        state.setDaysCounter(2);
+        state.setHordeNight(true);
+        state.setSpawnBossHorde(true);
+        net.minecraft.nbt.CompoundTag tag = state.save(new net.minecraft.nbt.CompoundTag());
+        for (String key : new String[]{"gracePeriodNotice", "playersNotifiedAboutGracePeriod", "bossHordePlayer", "currentHordeScale"}) {
+            tag.remove(key);
+        }
+        StateSaverAndLoader loaded = StateSaverAndLoader.load(tag);
+        check(loaded.getDaysCounter() == 2 && loaded.getHordeNight() && loaded.isSpawnBossHorde(), "values of the old save were not loaded");
+        check(loaded.getGracePeriodNotice() == -1, "grace period notice from an old save: " + loaded.getGracePeriodNotice());
+        check(loaded.playersNotifiedAboutGracePeriod.isEmpty(), "notified players from an old save");
+        check(loaded.getCurrentHordeScale() == 0.0, "horde scale from an old save: " + loaded.getCurrentHordeScale());
+        check(!loaded.isBossHordeFor(UUID.randomUUID()), "boss horde for a player from an old save without boss player");
+        helper.succeed();
     }
 }
