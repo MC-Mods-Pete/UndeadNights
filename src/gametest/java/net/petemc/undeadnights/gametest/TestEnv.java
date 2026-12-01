@@ -3,6 +3,7 @@ package net.petemc.undeadnights.gametest;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.fml.ModList;
 import net.petemc.undeadnights.UndeadNights;
@@ -33,6 +34,7 @@ final class TestEnv implements AutoCloseable {
     private final int defaultHorde = HordeSpawner.hordeIdFromHordesConfig;
     private final int bossHordeTime = HordeSpawner.bossHordeTime;
     private final boolean automaticDifficultyProgression = UndeadNights.automaticDifficultyProgressionActive;
+    private final int globalSpawnCounter = UndeadNights.globalSpawnCounter;
     private final boolean blockBreaking = HordeMobsCommand.hordeZombiesCanBreakBlocks;
     private final int blockBreakingTier = HordeMobsCommand.hordeZombiesBlockBreakingTier;
     private boolean difficultyLoaded = false;
@@ -87,12 +89,14 @@ final class TestEnv implements AutoCloseable {
 
     /**
      * Runs the server start logic of the mod with the given server state, as if the server was restarted
-     * and the state was loaded from the save file.
+     * and the state was loaded from the save file: first the "about to start" step (before the world is loaded),
+     * then the "starting" step. Entities of the world join after that, a test adds them again itself.
      */
     void restartServer(StateSaverAndLoader state) {
         serverRestarted = true;
-        server.overworld().getDataStorage().set(UndeadNights.MOD_ID, state);
         UndeadNights mod = (UndeadNights) ModList.get().getModContainerById(UndeadNights.MOD_ID).orElseThrow().getMod();
+        mod.onServerAboutToStart(new ServerAboutToStartEvent(server));
+        server.overworld().getDataStorage().set(UndeadNights.MOD_ID, state);
         mod.onServerStarting(new ServerStartingEvent(server));
     }
 
@@ -120,6 +124,7 @@ final class TestEnv implements AutoCloseable {
         HordeSpawner.hordeIdFromHordesConfig = defaultHorde;
         HordeSpawner.bossHordeTime = bossHordeTime;
         UndeadNights.automaticDifficultyProgressionActive = automaticDifficultyProgression;
+        UndeadNights.globalSpawnCounter = globalSpawnCounter;
         HordeMobsCommand.hordeZombiesCanBreakBlocks = blockBreaking;
         HordeMobsCommand.hordeZombiesBlockBreakingTier = blockBreakingTier;
     }

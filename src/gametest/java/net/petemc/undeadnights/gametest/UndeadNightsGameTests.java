@@ -33,6 +33,12 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
@@ -276,7 +282,7 @@ public class UndeadNightsGameTests {
 
     /** Removes mobs that are left on the platform (the horde mobs themselves are discarded by each test). */
     private static void clearPlatform(GameTestHelper helper) {
-        AABB area = new AABB(helper.absolutePos(net.minecraft.core.BlockPos.ZERO)).expandTowards(24, 8, 24).inflate(4);
+        AABB area = new AABB(helper.absolutePos(BlockPos.ZERO)).expandTowards(24, 8, 24).inflate(4);
         for (Entity entity : helper.getLevel().getEntities((Entity) null, area, e -> !(e instanceof Player))) {
             entity.discard();
         }
@@ -880,7 +886,7 @@ public class UndeadNightsGameTests {
     private static List<String> hordeOf(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, ServerPlayer player) {
         List<String> ids = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == player) {
+            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob && mob.getTarget() == player) {
                 ids.add(id(mob));
             }
         }
@@ -977,6 +983,150 @@ public class UndeadNightsGameTests {
         } finally {
             level.setDayTime(time);
             if (restarted != null) discardHordeMobs(level, restarted);
+            if (player != null) removePlayer(player);
+        }
+        helper.succeed();
+    }
+
+    // ================================================================ random hordes (PR #5)
+
+    /** Height of the pads that control where surface hordes can spawn: far above the generated terrain. */
+    private static final int PAD_TOP = 250;
+
+    /**
+     * Fills the columns within 5 blocks around the player (the horde spawn distance is 4) up to {@link #PAD_TOP}:
+     * stone, or two layers of water on stone. Surface hordes spawn on top of the highest block (heightmap),
+     * so the player gets a horde only on stone when spawning in water is not allowed.
+     */
+    private static List<BlockPos> buildPad(ServerLevel level, ServerPlayer player, boolean water) {
+        List<BlockPos> placed = new ArrayList<>();
+        BlockPos centre = player.blockPosition();
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                for (int dy = -2; dy <= 0; dy++) {
+                    BlockPos pos = new BlockPos(centre.getX() + dx, PAD_TOP + dy, centre.getZ() + dz);
+                    BlockState block = (water && dy > -2)
+                            ? Blocks.WATER.defaultBlockState()
+                            : Blocks.STONE.defaultBlockState();
+                    level.setBlock(pos, block, Block.UPDATE_CLIENTS);
+                    placed.add(pos);
+                }
+            }
+        }
+        return placed;
+    }
+
+    /**
+     * Random horde for two players: the first player in the list of players has no spawn location (deep water, spawning
+     * in water is not allowed), the second one still gets the random horde.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void randomHordeSkipsAPlayerWithoutSpawnLocation(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        List<BlockPos> pads = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        JsonObject hordes = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordes");
+        hordes.addProperty("enableRandomHordes", true);
+        hordes.addProperty("chanceForRandomHorde", 100);
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(difficulty).hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}));
+             AutoCloseable noWater = TestConfig.override("hordeWavesCanSpawnInWater", false)) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            // the players are processed in the order they joined: the player without spawn location comes first
+            ServerPlayer noSpawnLocation = testPlayer(helper, 5.5, 5.5, new GameProfile(UUID.randomUUID(), "test-player-water"));
+            ServerPlayer other = testPlayer(helper, 18.5, 18.5, new GameProfile(UUID.randomUUID(), "test-player-stone"));
+            players.add(noSpawnLocation);
+            players.add(other);
+            check(level.getPlayers(LivingEntity::isAlive).indexOf(noSpawnLocation) < level.getPlayers(LivingEntity::isAlive).indexOf(other),
+                    "test setup: the player without spawn location is not processed first");
+            pads.addAll(buildPad(level, noSpawnLocation, true));
+            pads.addAll(buildPad(level, other, false));
+            check(SpawnProcess.synchronousHordeSpawner(level, noSpawnLocation, new RandomExtention()) == HordeSpawner.SpawnHordeResult.FAILED,
+                    "test setup: the player on the water pad has a spawn location");
+            // a normal night that is not a horde night, the random horde is tried once at night
+            state.setDaysCounter(3);
+            state.setHordeNight(false);
+            state.setTryToSpawnRandomHorde(true);
+            state.setPrevNormalizedTimeOfDay(12999);
+            Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+            tickAt(level, 13000);
+            check(!state.getTryToSpawnRandomHorde(), "random horde was not tried");
+            check(hordeOf(level, state, before, noSpawnLocation).isEmpty(), "the player without spawn location got a horde");
+            List<String> horde = hordeOf(level, state, before, other);
+            check(!horde.isEmpty() && horde.stream().allMatch("minecraft:husk"::equals), "the second player did not get the random horde: " + horde);
+        } catch (GameTestAssertException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            level.setDayTime(time);
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            for (BlockPos pos : pads) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            players.forEach(UndeadNightsGameTests::removePlayer);
+        }
+        helper.succeed();
+    }
+
+    // ================================================================ horde mob counter (PR #9)
+
+    /**
+     * A world is closed while the horde is loaded and opened again. When a world is closed, entities in chunks that are
+     * still loaded are saved without being unloaded, so they are not subtracted from the counter. After reopening,
+     * the counter must equal the number of loaded horde mobs (not double), and be 0 once they are killed.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void spawnCounterIsCorrectAfterReopeningTheWorld(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = null;
+        List<Entity> mobs = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "3", "3"}))) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            player = testPlayer(helper, CENTRE, CENTRE);
+            int counterBefore = UndeadNights.globalSpawnCounter;
+            mobs.addAll(spawnHorde(level, player, state));
+            int count = mobs.size();
+            check(count == 3, "test setup: horde with " + count + " mobs instead of 3");
+            check(UndeadNights.globalSpawnCounter == counterBefore + count, "counter after the spawn: " + UndeadNights.globalSpawnCounter + ", expected " + (counterBefore + count));
+
+            // close the world: the mobs are saved and leave the level without being unloaded from their chunk
+            List<CompoundTag> saved = new ArrayList<>();
+            for (Entity mob : mobs) {
+                CompoundTag tag = new CompoundTag();
+                check(mob.save(tag), "could not save " + mob);
+                saved.add(tag);
+                mob.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            }
+            mobs.clear();
+
+            // open the world again: server start with the saved state, then the saved mobs join the level
+            env.restartServer(TestEnv.saveAndLoad(state));
+            StateSaverAndLoader reopened = UndeadNights.serverState;
+            stateRef[0] = reopened;
+            for (CompoundTag tag : saved) {
+                Entity mob = EntityType.loadEntityRecursive(tag, level, e -> e);
+                check(mob != null && reopened.spawnedHordeMobs.contains(mob.getUUID()), "saved horde mob is not known after reopening");
+                check(level.addFreshEntity(mob), "could not load " + mob);
+                mobs.add(mob);
+            }
+            check(UndeadNights.globalSpawnCounter == count, "counter after reopening: " + UndeadNights.globalSpawnCounter + ", expected " + count);
+            String status = text(runAsConsole(level, "undeadnights status"));
+            check(status.contains("SpawnCounter: " + count + " "), "status after reopening: " + status);
+
+            for (Entity mob : mobs) {
+                mob.remove(Entity.RemovalReason.KILLED); // what happens at the end of the death animation
+            }
+            check(UndeadNights.globalSpawnCounter == 0, "counter after killing all horde mobs: " + UndeadNights.globalSpawnCounter);
+            check(mobs.stream().noneMatch(m -> reopened.spawnedHordeMobs.contains(m.getUUID())), "killed horde mobs are still in the list of horde mobs");
+        } finally {
+            discard(mobs);
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
             if (player != null) removePlayer(player);
         }
         helper.succeed();
