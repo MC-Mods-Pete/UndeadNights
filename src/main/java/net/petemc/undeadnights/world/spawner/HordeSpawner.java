@@ -399,6 +399,13 @@ public class HordeSpawner {
             if (UndeadNights.serverState.getNightIsStarting()) {
                 randomValue = randomSource.nextIntBetweenInclusive(1, 100);
                 if (!(randomValue > (100 - UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getChanceForHordeNight()))) {
+                    if (MainConfig.getRestartCountdownWhenHordeNightChanceFails()) {
+                        // no horde night this time: the countdown starts again, this night is a normal night
+                        UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
+                    }
+                    if (MainConfig.getPrintDebugMessages()) {
+                        UndeadNights.LOGGER.info("No Horde Night this time, randomValue was: {}, DaysCounter: {}", randomValue, UndeadNights.serverState.getDaysCounter());
+                    }
                     return 0;
                 } else {
                     UndeadNights.serverState.setIsNaturalSpawningOk(true);
