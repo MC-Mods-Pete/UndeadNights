@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -28,8 +29,10 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
 import net.petemc.undeadnights.command.HordeMobsCommand;
@@ -403,6 +406,47 @@ public class UndeadNightsBlockBreakingTests {
                 check(!canStart(goal), "block breaking while the zombie walks along a path");
                 zombie.getNavigation().stop();
                 check(canStart(goal), "no block breaking after the path was stopped");
+            }
+        });
+    }
+
+    /**
+     * securityCraftCompatibility: the horde mobs do not break the reinforced blocks of SecurityCraft (a runtime
+     * dependency of the GameTests only). With the default config of SecurityCraft all reinforced blocks are
+     * unbreakable (destroy time -1), so they are never broken, also without the option; other blocks of SecurityCraft
+     * (crystal quartz) are broken like vanilla blocks.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void securityCraftReinforcedBlocksAreNotBroken(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            check(ModList.get().isLoaded("securitycraft"), "SecurityCraft is not loaded (runtime dependency of the GameTests)");
+            List<Block> reinforced = new ArrayList<>();
+            for (String id : List.of("reinforced_stone", "reinforced_dirt", "reinforced_glass", "reinforced_oak_planks", "reinforced_iron_block", "reinforced_obsidian")) {
+                Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("securitycraft", id));
+                check(block != null && block != Blocks.AIR, "SecurityCraft block " + id + " not found");
+                reinforced.add(block);
+            }
+            Block quartz = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("securitycraft", "crystal_quartz"));
+            check(quartz != null && quartz != Blocks.AIR, "SecurityCraft block crystal_quartz not found");
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                BreakBlockGoal goal = breakGoal(zombie);
+                blockBreaking(true, 4);
+                for (boolean compatibility : new boolean[]{true, false}) {
+                    try (AutoCloseable option = TestConfig.override("securityCraftCompatibility", compatibility)) {
+                        for (Block block : reinforced) {
+                            floor.set(0, 1, ZOMBIE_Z + 1, block.defaultBlockState());
+                            check(!canStart(goal), block + " (destroy time " + block.defaultDestroyTime() + ") is broken with securityCraftCompatibility " + compatibility);
+                        }
+                        floor.set(0, 1, ZOMBIE_Z + 1, quartz.defaultBlockState());
+                        check(canStart(goal), quartz + " (destroy time " + quartz.defaultDestroyTime() + ") is not broken with securityCraftCompatibility " + compatibility);
+                    }
+                }
             }
         });
     }

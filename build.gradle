@@ -185,6 +185,14 @@ repositories {
             includeGroup "curse.maven"
         }
     }
+
+    // Modrinth maven (SecurityCraft for the GameTests)
+    maven {
+        url "https://api.modrinth.com/maven"
+        content {
+            includeGroup "maven.modrinth"
+        }
+    }
 }
 
 dependencies {
@@ -216,6 +224,9 @@ dependencies {
     implementation fg.deobf("curse.maven:comforts-276951:${comforts_version}")
 
     runtimeOnly fg.deobf("curse.maven:jade--324717:${jade_version}")
+
+    // only for the GameTests: SecurityCraft for the test of securityCraftCompatibility (reinforced blocks)
+    gametestRuntimeOnly fg.deobf("maven.modrinth:security-craft:${securitycraft_version}")
 }
 
 mixin {
