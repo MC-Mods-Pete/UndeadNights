@@ -1,0 +1,663 @@
+package net.petemc.undeadnights.gametest;
+
+import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.casts.BlockBreakingZombie;
+import net.petemc.undeadnights.command.HordeMobsCommand;
+import net.petemc.undeadnights.config.HordeConfig;
+import net.petemc.undeadnights.entity.DemolitionZombieEntity;
+import net.petemc.undeadnights.entity.ModEntities;
+import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
+import net.petemc.undeadnights.entity.ai.goal.TntIgniteAndThrowGoal;
+import net.petemc.undeadnights.util.RandomExtention;
+import net.petemc.undeadnights.util.SpawnProcess;
+import net.petemc.undeadnights.util.StateSaverAndLoader;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.CENTRE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.SYNC;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runAsConsole;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.text;
+
+/**
+ * GameTests for the block breaking of the horde mobs ({@link BreakBlockGoal}: option and tier of the difficulty
+ * level, commands, which block, how long) and the TNT of the Demolition Zombie ({@link TntIgniteAndThrowGoal}, TNT
+ * from the horde config, explosion when it burns, TNT drop).
+ * <p>
+ * Most tests run the goals of a zombie directly, tick by tick, on a stone floor above the test ({@link TestFloor}):
+ * the zombie stands at {@link #ZOMBIE} and looks south (+z), the blocks it may break are right in front of it. One
+ * test lets a horde zombie break through a wall with its own AI over several ticks (own batch).
+ */
+@GameTestHolder(UndeadNights.MOD_ID)
+@PrefixGameTestTemplate(false)
+public class UndeadNightsBlockBreakingTests {
+    private static final String WALL = "undeadnights_block_breaking";
+    /** Feet position of the zombie, relative to the middle of the floor. */
+    private static final int ZOMBIE_Z = -6;
+    private static final BlockPos ZOMBIE = new BlockPos(0, 0, ZOMBIE_Z);
+    /** canUse() of the block breaking goal fails at random in 40 % of the calls, so a test asks this often. */
+    private static final int TRIES = 64;
+
+    private static TestEnv batchEnv;
+
+    // ================================================================ helpers
+
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    private static void runTest(GameTestHelper helper, List<ServerPlayer> players, Body body) {
+        try {
+            body.run();
+        } catch (GameTestAssertException | IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            players.forEach(UndeadNightsGameTests::removePlayer);
+        }
+        helper.succeed();
+    }
+
+    /** A survival player at the given position relative to the middle of the floor. */
+    private static ServerPlayer playerAt(GameTestHelper helper, TestFloor floor, List<ServerPlayer> players, double x, double y, double z) {
+        ServerPlayer player = testPlayer(helper, CENTRE, CENTRE, new GameProfile(UUID.randomUUID(), "test-player-" + players.size()));
+        players.add(player);
+        player.moveTo(floor.centre.getX() + 0.5 + x, floor.centre.getY() + y, floor.centre.getZ() + 0.5 + z, 0, 0);
+        return player;
+    }
+
+    /** A zombie of the type at the feet position (relative to the middle of the floor), looking south (+z). */
+    private static <T extends Zombie> T zombie(TestFloor floor, EntityType<T> type, BlockPos relative) {
+        T zombie = type.create(floor.level);
+        check(zombie != null, "could not create " + type);
+        BlockPos pos = floor.at(relative.getX(), relative.getY(), relative.getZ());
+        zombie.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
+        zombie.setYHeadRot(0);
+        zombie.setYBodyRot(0);
+        floor.level.addFreshEntity(zombie);
+        return zombie;
+    }
+
+    private static <G extends Goal> List<G> goals(Mob mob, Class<G> type) {
+        List<G> goals = new ArrayList<>();
+        for (WrappedGoal wrapped : mob.goalSelector.getAvailableGoals()) {
+            if (type.isInstance(wrapped.getGoal())) goals.add(type.cast(wrapped.getGoal()));
+        }
+        return goals;
+    }
+
+    private static BreakBlockGoal breakGoal(Zombie zombie) {
+        List<BreakBlockGoal> goals = goals(zombie, BreakBlockGoal.class);
+        check(goals.size() == 1, zombie.getType() + ": " + goals.size() + " block breaking goals");
+        return goals.get(0);
+    }
+
+    /** canUse() with its random 40 % failure: true if one of many calls says yes. */
+    private static boolean canStart(BreakBlockGoal goal) {
+        for (int i = 0; i < TRIES; i++) {
+            if (goal.canUse()) return true;
+        }
+        return false;
+    }
+
+    private static BlockPos targetBlock(BreakBlockGoal goal) {
+        try {
+            Field field = BreakBlockGoal.class.getDeclaredField("targetBlock");
+            field.setAccessible(true);
+            return (BlockPos) field.get(goal);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Sets the option and the tier of the block breaking, as the difficulty level or the commands do. */
+    private static void blockBreaking(boolean enabled, int tier) {
+        HordeMobsCommand.hordeZombiesCanBreakBlocks = enabled;
+        HordeMobsCommand.hordeZombiesBlockBreakingTier = tier;
+    }
+
+    /**
+     * Runs the started goal tick by tick as the goal selector does (tick while canContinueToUse) and returns the tick
+     * in which the block was gone, -1 if it was not broken.
+     */
+    private static int breakBlock(BreakBlockGoal goal, Zombie zombie, BlockPos pos) {
+        goal.start();
+        check(((BlockBreakingZombie) zombie).isBreakingBlock(), "zombie is not marked as breaking a block after start()");
+        int ticks = 0;
+        int brokenAt = -1;
+        while (goal.canContinueToUse() && ticks < 2000) {
+            goal.tick();
+            ticks++;
+            if (brokenAt < 0 && zombie.level().getBlockState(pos).isAir()) brokenAt = ticks;
+        }
+        goal.stop();
+        check(!((BlockBreakingZombie) zombie).isBreakingBlock(), "zombie is still marked as breaking a block after stop()");
+        return brokenAt;
+    }
+
+    /** Places a door in front of the zombie (lower half at the feet, upper half at the head). */
+    private static void door(TestFloor floor, Block door) {
+        BlockState lower = door.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER);
+        floor.set(0, 0, ZOMBIE_Z + 1, lower);
+        floor.set(0, 1, ZOMBIE_Z + 1, lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+    }
+
+    private static List<PrimedTnt> primedTnt(ServerLevel level, Entity around) {
+        return level.getEntitiesOfClass(PrimedTnt.class, around.getBoundingBox().inflate(3));
+    }
+
+    /** Spawns one horde mob of the config entry on the floor, as a horde does, and returns it. */
+    private static Mob hordeMob(ServerLevel level, StateSaverAndLoader state, ServerPlayer player, TestFloor floor, String mobId, String extra) {
+        Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+        HordeConfig.MobSpawnData data = new HordeConfig.MobSpawnData(mobId, 100, 1, 1, 0.0, extra, "");
+        SpawnProcess.spawnHordeMob(level, new RandomExtention(), floor.at(0, 0, -3), player, data);
+        for (UUID uuid : state.spawnedHordeMobs) {
+            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob) return mob;
+        }
+        throw new GameTestAssertException(mobId + " with " + extra + " did not spawn");
+    }
+
+    // ================================================================ block breaking: option, goals
+
+    /**
+     * Horde and Elite Zombies have the block breaking goal, Demolition Zombies and vanilla zombies outside a horde
+     * not. It only starts with block breaking enabled (difficulty level or command).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void blockBreakingOnlyWithTheOption(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                floor.set(0, 1, ZOMBIE_Z + 1, Blocks.DIRT.defaultBlockState());
+                for (EntityType<? extends Zombie> type : List.of(ModEntities.HORDE_ZOMBIE.get(), ModEntities.ELITE_ZOMBIE.get())) {
+                    Zombie zombie = zombie(floor, type, ZOMBIE);
+                    zombie.setTarget(player);
+                    BreakBlockGoal goal = breakGoal(zombie);
+                    blockBreaking(false, 4);
+                    check(!canStart(goal), type + " starts to break a block with block breaking disabled");
+                    blockBreaking(true, 4);
+                    check(canStart(goal), type + " does not break the dirt in front of it with block breaking enabled");
+                    zombie.discard();
+                }
+                for (EntityType<? extends Zombie> type : List.of(ModEntities.DEMOLITION_ZOMBIE.get(), EntityType.ZOMBIE, EntityType.HUSK)) {
+                    Zombie zombie = zombie(floor, type, ZOMBIE);
+                    check(goals(zombie, BreakBlockGoal.class).isEmpty(), type + " (not in a horde) has a block breaking goal");
+                    zombie.discard();
+                }
+            }
+        });
+    }
+
+    /**
+     * Vanilla zombies (and other zombies like the husk) in a horde get the block breaking goal when they spawn, the
+     * Demolition Zombie of a horde does not.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void zombiesOfOtherTypesInAHordeBreakBlocks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                StateSaverAndLoader state = env.freshState();
+                for (String mobId : List.of("minecraft:zombie", "minecraft:husk", "undeadnights:horde_zombie")) {
+                    Mob mob = hordeMob(level, state, player, floor, mobId, "none");
+                    check(!goals(mob, BreakBlockGoal.class).isEmpty(), mobId + " in a horde has no block breaking goal");
+                }
+                Mob demolition = hordeMob(level, state, player, floor, "undeadnights:demolition_zombie", "none");
+                check(goals(demolition, BreakBlockGoal.class).isEmpty(), "demolition zombie in a horde has a block breaking goal");
+            }
+        });
+    }
+
+    /** The commands switch block breaking on and off and set the tier; status shows it. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void blockBreakingCommands(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        try (TestEnv env = new TestEnv(level.getServer())) {
+            blockBreaking(false, 1);
+            String out = text(runAsConsole(level, "undeadnights horde_mobs block_breaking enable"));
+            check(HordeMobsCommand.hordeZombiesCanBreakBlocks && out.contains("enabled"), "enable: " + HordeMobsCommand.hordeZombiesCanBreakBlocks + ", output: " + out);
+            out = text(runAsConsole(level, "undeadnights horde_mobs block_breaking set_tier 3"));
+            check(HordeMobsCommand.hordeZombiesBlockBreakingTier == 3 && HordeMobsCommand.hordeZombiesCanBreakBlocks && out.contains("tier 3"),
+                    "set_tier 3: tier " + HordeMobsCommand.hordeZombiesBlockBreakingTier + ", enabled " + HordeMobsCommand.hordeZombiesCanBreakBlocks + ", output: " + out);
+            runAsConsole(level, "undeadnights horde_mobs block_breaking set_tier 0");
+            check(HordeMobsCommand.hordeZombiesBlockBreakingTier == 3, "set_tier 0 was accepted: tier " + HordeMobsCommand.hordeZombiesBlockBreakingTier);
+            out = text(runAsConsole(level, "undeadnights status"));
+            check(out.contains("Block breaking: enabled, tier: 3"), "status with block breaking: " + out);
+            out = text(runAsConsole(level, "undeadnights horde_mobs block_breaking disable"));
+            check(!HordeMobsCommand.hordeZombiesCanBreakBlocks && HordeMobsCommand.hordeZombiesBlockBreakingTier == 3 && out.contains("disabled"),
+                    "disable: enabled " + HordeMobsCommand.hordeZombiesCanBreakBlocks + ", tier " + HordeMobsCommand.hordeZombiesBlockBreakingTier + ", output: " + out);
+            out = text(runAsConsole(level, "undeadnights status"));
+            check(out.contains("Block breaking: disabled"), "status without block breaking: " + out);
+        }
+        helper.succeed();
+    }
+
+    // ================================================================ block breaking: which block
+
+    /**
+     * The tier limits the hardness (destroy time) of the blocks: tier 1 (and 0) up to 0.6 (dirt, gravel), tier 2 up
+     * to 3 (stone, ores), tier 3 up to 20 (iron block, iron door), tier 4 and higher up to 75 (obsidian, reinforced
+     * deepslate). Wooden doors with any tier, never unbreakable blocks (bedrock) or liquids.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void blockBreakingTierLimitsTheHardness(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            // block -> lowest tier that breaks it (0 = never)
+            Map<Block, Integer> lowestTier = new LinkedHashMap<>();
+            lowestTier.put(Blocks.DIRT, 1);
+            lowestTier.put(Blocks.GRAVEL, 1);
+            lowestTier.put(Blocks.OAK_DOOR, 1);
+            lowestTier.put(Blocks.STONE, 2);
+            lowestTier.put(Blocks.IRON_ORE, 2);
+            lowestTier.put(Blocks.IRON_BLOCK, 3);
+            lowestTier.put(Blocks.IRON_DOOR, 3);
+            lowestTier.put(Blocks.ENDER_CHEST, 4);
+            lowestTier.put(Blocks.OBSIDIAN, 4);
+            lowestTier.put(Blocks.REINFORCED_DEEPSLATE, 4);
+            lowestTier.put(Blocks.BEDROCK, 0);
+            lowestTier.put(Blocks.WATER, 0);
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                BreakBlockGoal goal = breakGoal(zombie);
+                for (Map.Entry<Block, Integer> entry : lowestTier.entrySet()) {
+                    Block block = entry.getKey();
+                    if (block instanceof DoorBlock) {
+                        door(floor, block);
+                    } else {
+                        floor.set(0, 1, ZOMBIE_Z + 1, block.defaultBlockState());
+                    }
+                    for (int tier = 0; tier <= 5; tier++) {
+                        blockBreaking(true, tier);
+                        // tier 0 works like tier 1
+                        boolean expected = entry.getValue() != 0 && Math.max(1, tier) >= entry.getValue();
+                        check(canStart(goal) == expected, block + " (destroy time " + block.defaultDestroyTime() + ") with tier " + tier
+                                + ": expected " + (expected ? "breaks it" : "does not break it"));
+                    }
+                    floor.set(0, 0, ZOMBIE_Z + 1, Blocks.AIR.defaultBlockState());
+                    floor.set(0, 1, ZOMBIE_Z + 1, Blocks.AIR.defaultBlockState());
+                }
+            }
+        });
+    }
+
+    /**
+     * The zombie breaks the block in front of its head, if there is none the one in front of its feet; plants count
+     * as air. With the target more than 2 blocks higher it breaks the block above its head (in front), more than 2
+     * blocks lower the floor in front of it. Nothing in front: no block breaking.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void zombieBreaksTheBlockInFrontTowardsItsTarget(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                blockBreaking(true, 4);
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                BreakBlockGoal goal = breakGoal(zombie);
+                int front = ZOMBIE_Z + 1;
+                BlockState dirt = Blocks.DIRT.defaultBlockState();
+
+                check(!canStart(goal), "block breaking with nothing in front of the zombie");
+
+                floor.set(0, 0, front, dirt).set(0, 1, front, dirt).set(0, 2, front, dirt).set(0, -1, front, dirt);
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 1, front)), "head block first: " + targetBlock(goal));
+                floor.set(0, 1, front, Blocks.TORCH.defaultBlockState());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "torch at the head, then the feet block: " + targetBlock(goal));
+                floor.set(0, 1, front, Blocks.AIR.defaultBlockState());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "feet block without a head block: " + targetBlock(goal));
+
+                player.moveTo(player.getX(), floor.centre.getY() + 3, player.getZ());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 2, front)), "target 3 blocks higher: block above the head expected, got " + targetBlock(goal));
+                player.moveTo(player.getX(), floor.centre.getY() - 3, player.getZ());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, -1, front)), "target 3 blocks lower: floor in front expected, got " + targetBlock(goal));
+                player.moveTo(player.getX(), floor.centre.getY() + 2, player.getZ());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "target 2 blocks higher: feet block expected, got " + targetBlock(goal));
+            }
+        });
+    }
+
+    /** No block breaking without a target and while the zombie is still walking along a path. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void noBlockBreakingWithoutTargetOrWhileWalking(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                blockBreaking(true, 4);
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                floor.set(0, 1, ZOMBIE_Z + 1, Blocks.DIRT.defaultBlockState());
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                BreakBlockGoal goal = breakGoal(zombie);
+                check(!canStart(goal), "block breaking without a target");
+                zombie.setTarget(player);
+                zombie.setOnGround(true); // a ground navigation only makes a path for a zombie on the ground (set by its first tick)
+                BlockPos away = floor.at(6, 0, ZOMBIE_Z);
+                check(zombie.getNavigation().moveTo(away.getX() + 0.5, away.getY(), away.getZ() + 0.5, 1.0), "no path for the test");
+                check(!canStart(goal), "block breaking while the zombie walks along a path");
+                zombie.getNavigation().stop();
+                check(canStart(goal), "no block breaking after the path was stopped");
+            }
+        });
+    }
+
+    // ================================================================ block breaking: how long
+
+    /**
+     * Breaking takes 1.5 × the destroy time of the block in steps of 0.05 per tick (dirt 15 ticks, stone 45), at most
+     * 25 (500 ticks, obsidian). The block drops its item, and the zombie is marked as breaking a block meanwhile.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void breakingTakesLongerForHarderBlocks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                blockBreaking(true, 4);
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                BreakBlockGoal goal = breakGoal(zombie);
+                BlockPos head = floor.at(0, 1, ZOMBIE_Z + 1);
+                Map<Block, Integer> ticks = new LinkedHashMap<>();
+                ticks.put(Blocks.DIRT, 15);
+                ticks.put(Blocks.STONE, 45);
+                ticks.put(Blocks.OBSIDIAN, 500);
+                for (Map.Entry<Block, Integer> entry : ticks.entrySet()) {
+                    floor.set(0, 1, ZOMBIE_Z + 1, entry.getKey().defaultBlockState());
+                    check(canStart(goal), "does not start to break " + entry.getKey());
+                    int brokenAt = breakBlock(goal, zombie, head);
+                    // float steps of 0.05: one tick more is fine
+                    check(brokenAt == entry.getValue() || brokenAt == entry.getValue() + 1,
+                            entry.getKey() + " broken after " + brokenAt + " ticks, expected " + entry.getValue());
+                }
+                List<ItemEntity> drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(head).inflate(2));
+                check(drops.stream().anyMatch(item -> item.getItem().is(Items.DIRT)), "the broken dirt did not drop: " + drops);
+            }
+        });
+    }
+
+    /** A horde zombie with its own AI walks to a dirt wall between it and the player and breaks through it. */
+    @GameTest(template = TEMPLATE, batch = WALL, timeoutTicks = 600)
+    public static void hordeZombieBreaksThroughAWallToThePlayer(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        // corridor along x at z = 12 on the platform (feet level y = 2), closed with barriers
+        for (int x = 2; x <= 13; x++) {
+            for (int y = 2; y <= 3; y++) {
+                helper.setBlock(new BlockPos(x, y, 11), Blocks.BARRIER);
+                helper.setBlock(new BlockPos(x, y, 13), Blocks.BARRIER);
+            }
+            helper.setBlock(new BlockPos(x, 4, 12), Blocks.BARRIER);
+        }
+        for (int y = 2; y <= 3; y++) {
+            helper.setBlock(new BlockPos(2, y, 12), Blocks.BARRIER);
+            helper.setBlock(new BlockPos(13, y, 12), Blocks.BARRIER);
+            helper.setBlock(new BlockPos(8, y, 12), Blocks.DIRT);
+        }
+        ServerPlayer player = testPlayer(helper, 11.5, 12.5, new GameProfile(UUID.randomUUID(), "test-player-wall"));
+        Zombie zombie = ModEntities.HORDE_ZOMBIE.get().create(level);
+        check(zombie != null, "could not create the horde zombie");
+        net.minecraft.world.phys.Vec3 start = helper.absoluteVec(new net.minecraft.world.phys.Vec3(4.5, 2, 12.5));
+        zombie.moveTo(start.x, start.y, start.z, -90, 0);
+        zombie.setPersistenceRequired();
+        level.addFreshEntity(zombie);
+        zombie.setTarget(player);
+        helper.onEachTick(() -> {
+            if (!zombie.isAlive()) {
+                UndeadNightsGameTests.removePlayer(player);
+                helper.fail("the horde zombie died");
+            }
+            if (helper.getBlockState(new BlockPos(8, 2, 12)).isAir() && helper.getBlockState(new BlockPos(8, 3, 12)).isAir()) {
+                zombie.discard();
+                UndeadNightsGameTests.removePlayer(player);
+                helper.succeed();
+            }
+        });
+    }
+
+    @BeforeBatch(batch = WALL)
+    public static void beforeWall(ServerLevel level) {
+        UndeadNightsGameTests.commonSetup(level);
+        batchEnv = new TestEnv(level.getServer());
+        blockBreaking(true, 1);
+    }
+
+    @AfterBatch(batch = WALL)
+    public static void afterWall(ServerLevel level) {
+        batchEnv.close();
+        TestConfig.restore();
+    }
+
+    // ================================================================ TNT
+
+    /**
+     * The extraSpawnInfo "tnt:n" of the horde config gives the Demolition Zombie n TNT (at most 64, "tnt:0" one TNT
+     * that never runs out), without it or with a broken value 3.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieGetsTheTntOfTheHordeConfig(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                StateSaverAndLoader state = env.freshState();
+                // extra -> {TNT in the hand, numberTnt}
+                Map<String, int[]> expected = new LinkedHashMap<>();
+                expected.put("tnt:5", new int[]{5, 5});
+                expected.put("tnt:64", new int[]{64, 64});
+                expected.put("tnt:100", new int[]{64, 64});
+                expected.put("tnt:0", new int[]{1, 0});
+                expected.put("tnt:many", new int[]{3, 3});
+                expected.put("none", new int[]{3, 3});
+                for (Map.Entry<String, int[]> entry : expected.entrySet()) {
+                    Mob mob = hordeMob(level, state, player, floor, "undeadnights:demolition_zombie", entry.getKey());
+                    check(mob instanceof DemolitionZombieEntity, entry.getKey() + ": spawned " + mob.getType());
+                    DemolitionZombieEntity demolition = (DemolitionZombieEntity) mob;
+                    ItemStack hand = demolition.getMainHandItem();
+                    check(hand.is(Items.TNT) && hand.getCount() == entry.getValue()[0] && demolition.getNumberTnt() == entry.getValue()[1],
+                            entry.getKey() + ": " + hand + " in the hand, numberTnt " + demolition.getNumberTnt()
+                                    + ", expected " + entry.getValue()[0] + " TNT and numberTnt " + entry.getValue()[1]);
+                }
+            }
+        });
+    }
+
+    private static DemolitionZombieEntity demolitionZombie(TestFloor floor, int tnt, int numberTnt) {
+        DemolitionZombieEntity zombie = zombie(floor, ModEntities.DEMOLITION_ZOMBIE.get(), ZOMBIE);
+        zombie.setNumberTnt(numberTnt);
+        zombie.setItemInHand(InteractionHand.MAIN_HAND, tnt == 0 ? ItemStack.EMPTY : new ItemStack(Items.TNT, tnt));
+        return zombie;
+    }
+
+    private static TntIgniteAndThrowGoal tntGoal(DemolitionZombieEntity zombie) {
+        List<TntIgniteAndThrowGoal> goals = goals(zombie, TntIgniteAndThrowGoal.class);
+        check(goals.size() == 1, "demolition zombie has " + goals.size() + " TNT goals");
+        return goals.get(0);
+    }
+
+    /** Ticks the goal and returns the number of TNT thrown in these ticks. */
+    private static int tickTnt(TntIgniteAndThrowGoal goal, DemolitionZombieEntity zombie, int ticks) {
+        ServerLevel level = (ServerLevel) zombie.level();
+        int before = primedTnt(level, zombie).size();
+        for (int i = 0; i < ticks; i++) goal.tick();
+        return primedTnt(level, zombie).size() - before;
+    }
+
+    /**
+     * The Demolition Zombie throws primed TNT at a player 2.3 to 4.2 blocks away (squared distance over 5 and under
+     * 18) that it can see: the first one after 6 ticks, then every 100 ticks, each one from its TNT stack. Not at other
+     * targets, not at a player too near, too far or behind a wall, not without TNT.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieThrowsTntAtAPlayerInRange(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, ZOMBIE_Z + 3);
+
+                DemolitionZombieEntity zombie = demolitionZombie(floor, 5, 5);
+                TntIgniteAndThrowGoal goal = tntGoal(zombie);
+                Zombie other = zombie(floor, EntityType.ZOMBIE, new BlockPos(0, 0, ZOMBIE_Z + 3));
+                zombie.setTarget(other);
+                check(!goal.canUse(), "TNT goal for a target that is not a player");
+                other.discard();
+                zombie.setTarget(player);
+                check(goal.canUse(), "no TNT goal for a player 3 blocks away");
+                goal.start();
+                check(tickTnt(goal, zombie, 5) == 0, "TNT thrown before the 6th tick");
+                List<PrimedTnt> first = primedTnt(level, zombie);
+                check(tickTnt(goal, zombie, 1) == 1, "no TNT thrown in the 6th tick");
+                PrimedTnt tnt = primedTnt(level, zombie).stream().filter(t -> !first.contains(t)).findFirst().orElseThrow();
+                check(tnt.getOwner() == zombie && tnt.getDeltaMovement().z > 0, "TNT owner " + tnt.getOwner() + ", movement " + tnt.getDeltaMovement() + " (player is south)");
+                check(zombie.getMainHandItem().getCount() == 4, "TNT stack after one throw: " + zombie.getMainHandItem());
+                check(tickTnt(goal, zombie, 100) == 0, "TNT thrown again within the cool down");
+                check(tickTnt(goal, zombie, 1) == 1 && zombie.getMainHandItem().getCount() == 3, "no second TNT after the cool down of 100 ticks, stack " + zombie.getMainHandItem());
+                goal.stop();
+                zombie.discard();
+
+                // too near (2 blocks) and too far (4.5 blocks)
+                for (double distance : new double[]{2, 4.5}) {
+                    player.moveTo(player.getX(), player.getY(), zombie.getZ() + distance);
+                    DemolitionZombieEntity z = demolitionZombie(floor, 5, 5);
+                    TntIgniteAndThrowGoal g = tntGoal(z);
+                    z.setTarget(player);
+                    if (distance > 4) check(!g.canUse(), "TNT goal for a player " + distance + " blocks away");
+                    g.start();
+                    check(tickTnt(g, z, 20) == 0, "TNT thrown at a player " + distance + " blocks away");
+                    z.discard();
+                }
+                player.moveTo(player.getX(), player.getY(), zombie.getZ() + 3);
+
+                // behind a wall, and without TNT
+                floor.set(0, 0, ZOMBIE_Z + 2, Blocks.STONE.defaultBlockState()).set(0, 1, ZOMBIE_Z + 2, Blocks.STONE.defaultBlockState()).set(0, 2, ZOMBIE_Z + 2, Blocks.STONE.defaultBlockState());
+                DemolitionZombieEntity behindWall = demolitionZombie(floor, 5, 5);
+                TntIgniteAndThrowGoal wallGoal = tntGoal(behindWall);
+                behindWall.setTarget(player);
+                wallGoal.start();
+                check(tickTnt(wallGoal, behindWall, 20) == 0, "TNT thrown at a player behind a wall");
+                behindWall.discard();
+                floor.set(0, 0, ZOMBIE_Z + 2, Blocks.AIR.defaultBlockState()).set(0, 1, ZOMBIE_Z + 2, Blocks.AIR.defaultBlockState()).set(0, 2, ZOMBIE_Z + 2, Blocks.AIR.defaultBlockState());
+                DemolitionZombieEntity noTnt = demolitionZombie(floor, 0, 5);
+                TntIgniteAndThrowGoal noTntGoal = tntGoal(noTnt);
+                noTnt.setTarget(player);
+                noTntGoal.start();
+                check(tickTnt(noTntGoal, noTnt, 20) == 0, "TNT thrown without TNT in the hand");
+            }
+        });
+    }
+
+    /** With "tnt:0" (numberTnt 0) the one TNT in the hand never runs out. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieWithTntZeroNeverRunsOut(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, ZOMBIE_Z + 3);
+                DemolitionZombieEntity zombie = demolitionZombie(floor, 1, 0);
+                TntIgniteAndThrowGoal goal = tntGoal(zombie);
+                zombie.setTarget(player);
+                goal.start();
+                int thrown = tickTnt(goal, zombie, 6 + 3 * 101);
+                check(thrown == 4 && zombie.getMainHandItem().getCount() == 1, thrown + " TNT thrown, " + zombie.getMainHandItem() + " left, expected 4 and still 1 TNT");
+            }
+        });
+    }
+
+    /** A burning Demolition Zombie explodes when it takes damage (and breaks blocks), otherwise it takes the damage. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void burningDemolitionZombieExplodesWhenHurt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        try (TestEnv env = new TestEnv(level.getServer());
+             TestFloor floor = TestFloor.above(helper)) {
+            DemolitionZombieEntity zombie = demolitionZombie(floor, 3, 3);
+            float health = zombie.getHealth();
+            check(zombie.hurt(level.damageSources().generic(), 1), "damage not taken");
+            check(!zombie.isRemoved() && zombie.getHealth() == health - 1, "zombie that does not burn: removed " + zombie.isRemoved() + ", health " + zombie.getHealth() + " of " + health);
+            BlockPos below = floor.at(0, -1, ZOMBIE_Z);
+            check(!level.getBlockState(below).isAir(), "test setup: no floor below the zombie");
+            zombie.setSecondsOnFire(5);
+            zombie.hurt(level.damageSources().generic(), 1);
+            check(zombie.isRemoved(), "burning demolition zombie was not removed when hurt");
+            check(level.getBlockState(below).isAir(), "no explosion: the floor below the zombie is still there");
+        }
+        helper.succeed();
+    }
+
+    /** When it dies the Demolition Zombie drops the TNT it still has. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieDropsItsTnt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        try (TestEnv env = new TestEnv(level.getServer());
+             TestFloor floor = TestFloor.above(helper)) {
+            DemolitionZombieEntity zombie = demolitionZombie(floor, 7, 7);
+            zombie.hurt(level.damageSources().generic(), 1000);
+            check(zombie.isDeadOrDying(), "zombie did not die");
+            int tnt = 0;
+            for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, zombie.getBoundingBox().inflate(3))) {
+                if (item.getItem().is(Items.TNT)) tnt += item.getItem().getCount();
+            }
+            check(tnt == 7, tnt + " TNT dropped, expected 7");
+        }
+        helper.succeed();
+    }
+}

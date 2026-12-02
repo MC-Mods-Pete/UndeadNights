@@ -61,9 +61,6 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.tickAt;
 @GameTestHolder(UndeadNights.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class UndeadNightsServerConfigTests {
-    /** Feet level of the player on the test floor. */
-    private static final int FLOOR_Y = 290;
-    private static final int HALF = 24;
     /**
      * Spawn distance for the tests on the floor. With the ±4 blocks of the single mobs they stay within the test
      * structure (up to 11 blocks from its middle per axis): only there the chunks are sure to have their entities loaded, a mob
@@ -73,73 +70,6 @@ public class UndeadNightsServerConfigTests {
     private static final int DISTANCE_MAX = 7;
     private static final String HUSKS = hordesConfig(1, new String[]{"minecraft:husk", "3", "3"});
 
-    /** A stone floor high above the test, removed again by close(). */
-    private static final class Floor implements AutoCloseable {
-        final ServerLevel level;
-        /** Feet position of the player in the middle. */
-        final BlockPos centre;
-        private final BlockPos min;
-        private final BlockPos max;
-
-        Floor(ServerLevel level, BlockPos centre) {
-            this.level = level;
-            this.centre = centre;
-            this.min = centre.offset(-HALF, -1, -HALF);
-            this.max = centre.offset(HALF, 8, HALF);
-            for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
-                if (!level.getBlockState(pos).isAir()) {
-                    throw new GameTestAssertException("test setup: no free space for the test floor at " + pos.immutable() + ": " + level.getBlockState(pos));
-                }
-            }
-            fill(min, centre.offset(HALF, -1, HALF), Blocks.STONE.defaultBlockState());
-        }
-
-        /** Layers of the block from the given height (relative to the feet level), the player stands in or below them. */
-        Floor layers(int fromY, int toY, BlockState state) {
-            for (int x = -HALF; x <= HALF; x++) {
-                for (int z = -HALF; z <= HALF; z++) {
-                    fill(centre.offset(x, fromY, z), centre.offset(x, toY, z), state);
-                }
-            }
-            return this;
-        }
-
-        /** Water on the floor, depth blocks deep (the edge of the floor holds nothing back, the water does not flow in the test). */
-        Floor water(int depth) {
-            return layers(0, depth - 1, Blocks.WATER.defaultBlockState());
-        }
-
-        /** Air again in a ring around the player (distance of the block from the player's block). */
-        Floor dryRing(double from, double to) {
-            for (int x = -HALF; x <= HALF; x++) {
-                for (int z = -HALF; z <= HALF; z++) {
-                    double r = Math.sqrt(x * x + z * z);
-                    if (r >= from && r <= to) fill(centre.offset(x, 0, z), centre.offset(x, 7, z), Blocks.AIR.defaultBlockState());
-                }
-            }
-            return this;
-        }
-
-        private void fill(BlockPos from, BlockPos to, BlockState state) {
-            for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
-                level.setBlock(pos, state, Block.UPDATE_CLIENTS);
-            }
-        }
-
-        @Override
-        public void close() {
-            // the horde mobs on the floor (the TestEnv puts back the state with the list of horde mobs before this)
-            for (Mob mob : level.getEntitiesOfClass(Mob.class, new net.minecraft.world.phys.AABB(min.offset(-8, -8, -8), max.offset(8, 8, 8)))) {
-                mob.discard();
-            }
-            fill(min, max, Blocks.AIR.defaultBlockState());
-        }
-    }
-
-    private static Floor floor(GameTestHelper helper) {
-        BlockPos origin = helper.absolutePos(new BlockPos((int) CENTRE, 0, (int) CENTRE));
-        return new Floor(helper.getLevel(), new BlockPos(origin.getX(), FLOOR_Y, origin.getZ()));
-    }
 
     private interface Body {
         void run() throws Exception;
@@ -168,7 +98,7 @@ public class UndeadNightsServerConfigTests {
         return player;
     }
 
-    private static ServerPlayer playerOn(GameTestHelper helper, Floor floor, List<ServerPlayer> players) {
+    private static ServerPlayer playerOn(GameTestHelper helper, TestFloor floor, List<ServerPlayer> players) {
         ServerPlayer player = player(helper, players);
         player.moveTo(floor.centre.getX() + 0.5, floor.centre.getY(), floor.centre.getZ() + 0.5, 0, 0);
         packets(player); // drop the login packets
@@ -286,7 +216,7 @@ public class UndeadNightsServerConfigTests {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                  AutoCloseable distance = distance();
                  AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", false);
-                 Floor floor = floor(helper).water(2).dryRing(DISTANCE_MIN - 1.1, DISTANCE_MAX + 0.5)) {
+                 TestFloor floor = TestFloor.above(helper).water(2).dryRing(DISTANCE_MIN - 1.1, DISTANCE_MAX + 0.5)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 StateSaverAndLoader state = env.freshState();
                 state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -313,7 +243,7 @@ public class UndeadNightsServerConfigTests {
         runTest(helper, players, () -> {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "5", "5"}));
                  AutoCloseable distance = distance();
-                 Floor floor = floor(helper)) {
+                 TestFloor floor = TestFloor.above(helper)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 StateSaverAndLoader state = env.freshState();
                 state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -340,7 +270,7 @@ public class UndeadNightsServerConfigTests {
         runTest(helper, players, () -> {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                  AutoCloseable distance = distance();
-                 Floor floor = floor(helper)) {
+                 TestFloor floor = TestFloor.above(helper)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 StateSaverAndLoader state = env.freshState();
                 state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -376,7 +306,7 @@ public class UndeadNightsServerConfigTests {
             for (int depth = 1; depth <= 2; depth++) {
                 try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                      AutoCloseable distance = distance();
-                     Floor floor = floor(helper).water(depth)) {
+                     TestFloor floor = TestFloor.above(helper).water(depth)) {
                     ServerPlayer player = playerOn(helper, floor, players);
                     StateSaverAndLoader state = env.freshState();
                     state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -405,7 +335,7 @@ public class UndeadNightsServerConfigTests {
             BlockState leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
             try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                  AutoCloseable distance = distance();
-                 Floor floor = floor(helper).layers(4, 4, leaves)) {
+                 TestFloor floor = TestFloor.above(helper).layers(4, 4, leaves)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 StateSaverAndLoader state = env.freshState();
                 state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -435,7 +365,7 @@ public class UndeadNightsServerConfigTests {
         runTest(helper, players, () -> {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                  AutoCloseable distance = distance();
-                 Floor floor = floor(helper)) {
+                 TestFloor floor = TestFloor.above(helper)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 StateSaverAndLoader state = env.freshState();
                 state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
@@ -477,7 +407,7 @@ public class UndeadNightsServerConfigTests {
         ServerLevel level = helper.getLevel();
         runTest(helper, new ArrayList<>(), () -> {
             try (TestEnv env = new TestEnv(level.getServer());
-                 Floor floor = floor(helper)) {
+                 TestFloor floor = TestFloor.above(helper)) {
                 StateSaverAndLoader state = env.freshState();
                 level.setDayTime(18000);
                 level.updateSkyBrightness();
@@ -593,7 +523,7 @@ public class UndeadNightsServerConfigTests {
             try (TestEnv env = new TestEnv(level.getServer()).difficulty(difficulty).hordes(HUSKS);
                  AutoCloseable debug = TestConfig.override("printDebugMessages", true);
                  AutoCloseable distance = distance();
-                 Floor floor = floor(helper)) {
+                 TestFloor floor = TestFloor.above(helper)) {
                 ServerPlayer player = playerOn(helper, floor, players);
                 env.restartServer(new StateSaverAndLoader());
                 StateSaverAndLoader state = UndeadNights.serverState;

@@ -96,7 +96,7 @@ public class UndeadNightsGameTests {
 
     // ---------------------------------------------------------------- batch setup
 
-    private static void commonSetup(ServerLevel level) {
+    static void commonSetup(ServerLevel level) {
         MinecraftServer server = level.getServer();
         server.setDifficulty(Difficulty.NORMAL, true);
         level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
