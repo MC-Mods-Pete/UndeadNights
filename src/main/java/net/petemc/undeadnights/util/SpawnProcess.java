@@ -17,10 +17,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.petemc.undeadnights.UndeadNights;
@@ -30,7 +28,6 @@ import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ModEntities;
-import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.sound.UndeadNightsSounds;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
@@ -471,11 +468,8 @@ public class SpawnProcess {
                 mob.finalizeSpawn(level, localDifficulty, MobSpawnType.EVENT, null);
                 mob.setTarget(player);
 
-                // make vanilla zombies in hordes float on water and give ability to break blocks
-                if (mobSpawnData.mobId().equals("minecraft:zombie")) {
-                    mob.goalSelector.addGoal(1, new FloatGoal(mob));
-                    mob.goalSelector.addGoal(1, new BreakBlockGoal((Zombie) mob));
-                }
+                // vanilla zombies (and other zombies) of a horde get their float and block breaking goals in
+                // ForgeEvents.onEntityJoinWorld, also after a restart
 
                 Objects.requireNonNull(mob.getAttribute(Attributes.FOLLOW_RANGE)).setBaseValue(trackingRange);
 
