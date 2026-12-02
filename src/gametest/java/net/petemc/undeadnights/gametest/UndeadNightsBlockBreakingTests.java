@@ -2,6 +2,7 @@ package net.petemc.undeadnights.gametest;
 
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -13,6 +14,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -232,7 +234,8 @@ public class UndeadNightsBlockBreakingTests {
 
     /**
      * Vanilla zombies (and other zombies like the husk) in a horde get the block breaking goal when they spawn, the
-     * Demolition Zombie of a horde does not.
+     * Demolition Zombie of a horde does not. Each one once (before 2.4.0 a vanilla zombie got the block breaking and
+     * the float goal twice), also when the zombie is loaded again after a restart.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void zombiesOfOtherTypesInAHordeBreakBlocks(GameTestHelper helper) {
@@ -245,7 +248,17 @@ public class UndeadNightsBlockBreakingTests {
                 StateSaverAndLoader state = env.freshState();
                 for (String mobId : List.of("minecraft:zombie", "minecraft:husk", "undeadnights:horde_zombie")) {
                     Mob mob = hordeMob(level, state, player, floor, mobId, "none");
-                    check(!goals(mob, BreakBlockGoal.class).isEmpty(), mobId + " in a horde has no block breaking goal");
+                    check(goals(mob, BreakBlockGoal.class).size() == 1 && goals(mob, FloatGoal.class).size() == 1, mobId + " in a horde has "
+                            + goals(mob, BreakBlockGoal.class).size() + " block breaking and " + goals(mob, FloatGoal.class).size() + " float goals, expected 1 each");
+                    // loaded again (restart, chunk loaded again): a new entity from the saved data joins the level
+                    CompoundTag saved = mob.saveWithoutId(new CompoundTag());
+                    saved.putString("id", mobId);
+                    mob.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK); // stays in the list of horde mobs, like at a restart
+                    Entity loaded = EntityType.loadEntityRecursive(saved, level, e -> e);
+                    check(loaded instanceof Mob, mobId + " could not be loaded again");
+                    level.addFreshEntity(loaded);
+                    check(goals((Mob) loaded, BreakBlockGoal.class).size() == 1 && goals((Mob) loaded, FloatGoal.class).size() == 1, mobId + " loaded again has "
+                            + goals((Mob) loaded, BreakBlockGoal.class).size() + " block breaking and " + goals((Mob) loaded, FloatGoal.class).size() + " float goals, expected 1 each");
                 }
                 Mob demolition = hordeMob(level, state, player, floor, "undeadnights:demolition_zombie", "none");
                 check(goals(demolition, BreakBlockGoal.class).isEmpty(), "demolition zombie in a horde has a block breaking goal");
