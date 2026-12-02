@@ -448,6 +448,9 @@ public class SpawnProcess {
             if (strA[0].equals("tnt")) {
                 try {
                     int numberTnt = Integer.parseInt(strA[1]);
+                    if (numberTnt < 0) {
+                        throw new NumberFormatException("negative TNT count " + numberTnt);
+                    }
                     if (numberTnt > 64) {
                         numberTnt = 64;
                     }
@@ -455,8 +458,9 @@ public class SpawnProcess {
                 } catch (Exception e) {
                     UndeadNights.LOGGER.warn("extraSpawnInfo for {} has non valid value, using default TNT stack size!", mobSpawnData.mobId());
                 }
-            } else {
-                UndeadNights.LOGGER.warn("extraSpawnInfo for {} could be read, using default TNT stack size!", mobSpawnData.mobId());
+            } else if (!str.isEmpty() && !str.equals("none")) {
+                // "none" (the default) and an empty value mean the default TNT stack size without a warning
+                UndeadNights.LOGGER.warn("extraSpawnInfo for {} could not be read, using default TNT stack size!", mobSpawnData.mobId());
             }
         }
         DifficultyInstance localDifficulty = level.getCurrentDifficultyAt(player.blockPosition());

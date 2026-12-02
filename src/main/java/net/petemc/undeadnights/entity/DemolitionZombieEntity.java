@@ -270,6 +270,21 @@ public class DemolitionZombieEntity extends Zombie  {
         return super.hurt(pSource, pAmount);
     }
 
+    // numberTnt is saved with the zombie: 0 means one TNT that never runs out, which the TNT stack alone does not tell
+    @Override
+    public void addAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("NumberTnt", this.numberTnt);
+    }
+
+    @Override
+    public void readAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("NumberTnt")) {
+            this.numberTnt = tag.getInt("NumberTnt");
+        }
+    }
+
     public void setNumberTnt(int value) {
         this.numberTnt = value;
     }

@@ -499,7 +499,7 @@ public class UndeadNightsBlockBreakingTests {
 
     /**
      * The extraSpawnInfo "tnt:n" of the horde config gives the Demolition Zombie n TNT (at most 64, "tnt:0" one TNT
-     * that never runs out), without it or with a broken value 3.
+     * that never runs out), without it or with a broken or negative value 3 (before 2.4.0 a negative value gave no TNT).
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void demolitionZombieGetsTheTntOfTheHordeConfig(GameTestHelper helper) {
@@ -517,6 +517,7 @@ public class UndeadNightsBlockBreakingTests {
                 expected.put("tnt:100", new int[]{64, 64});
                 expected.put("tnt:0", new int[]{1, 0});
                 expected.put("tnt:many", new int[]{3, 3});
+                expected.put("tnt:-1", new int[]{3, 3});
                 expected.put("none", new int[]{3, 3});
                 for (Map.Entry<String, int[]> entry : expected.entrySet()) {
                     Mob mob = hordeMob(level, state, player, floor, "undeadnights:demolition_zombie", entry.getKey());
@@ -632,6 +633,40 @@ public class UndeadNightsBlockBreakingTests {
                 goal.start();
                 int thrown = tickTnt(goal, zombie, 6 + 3 * 101);
                 check(thrown == 4 && zombie.getMainHandItem().getCount() == 1, thrown + " TNT thrown, " + zombie.getMainHandItem() + " left, expected 4 and still 1 TNT");
+            }
+        });
+    }
+
+    /**
+     * The TNT count is saved with the zombie: after loading it again a zombie with "tnt:0" still never runs out of TNT
+     * (before 2.4.0 it had the default 3 again and used up its one TNT).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieKeepsItsTntCountWhenLoadedAgain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, ZOMBIE_Z + 3);
+                for (int numberTnt : new int[]{0, 5}) {
+                    DemolitionZombieEntity zombie = demolitionZombie(floor, numberTnt == 0 ? 1 : numberTnt, numberTnt);
+                    CompoundTag saved = zombie.saveWithoutId(new CompoundTag());
+                    zombie.discard();
+                    DemolitionZombieEntity loaded = ModEntities.DEMOLITION_ZOMBIE.get().create(level);
+                    check(loaded != null, "could not create the demolition zombie");
+                    loaded.load(saved);
+                    check(loaded.getNumberTnt() == numberTnt, "numberTnt " + numberTnt + " loaded as " + loaded.getNumberTnt());
+                    if (numberTnt == 0) {
+                        level.addFreshEntity(loaded);
+                        TntIgniteAndThrowGoal goal = tntGoal(loaded);
+                        loaded.setTarget(player);
+                        goal.start();
+                        int thrown = tickTnt(goal, loaded, 6 + 101);
+                        check(thrown == 2 && loaded.getMainHandItem().getCount() == 1, "loaded zombie with tnt:0: " + thrown + " TNT thrown, " + loaded.getMainHandItem() + " left, expected 2 and still 1 TNT");
+                    }
+                    loaded.discard();
+                }
             }
         });
     }
