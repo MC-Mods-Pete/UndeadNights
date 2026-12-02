@@ -1,6 +1,7 @@
 package net.petemc.undeadnights.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -267,6 +268,21 @@ public class DemolitionZombieEntity extends Zombie  {
             return true;
         }
         return super.hurt(pSource, pAmount);
+    }
+
+    // numberTnt is saved with the zombie: 0 means one TNT that never runs out, which the TNT stack alone does not tell
+    @Override
+    public void addAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("NumberTnt", this.numberTnt);
+    }
+
+    @Override
+    public void readAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("NumberTnt")) {
+            this.numberTnt = tag.getInt("NumberTnt");
+        }
     }
 
     public void setNumberTnt(int value) {
