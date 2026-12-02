@@ -370,8 +370,9 @@ public class UndeadNightsBlockBreakingTests {
 
                 floor.set(0, 0, front, dirt).set(0, 1, front, dirt).set(0, 2, front, dirt).set(0, -1, front, dirt);
                 check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 1, front)), "head block first: " + targetBlock(goal));
-                floor.set(0, 1, front, Blocks.TORCH.defaultBlockState());
-                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "torch at the head, then the feet block: " + targetBlock(goal));
+                // a plant, not a torch: the light of a torch is updated after the test and can reach the floors of later tests
+                floor.set(0, 1, front, Blocks.POPPY.defaultBlockState());
+                check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "poppy at the head, then the feet block: " + targetBlock(goal));
                 floor.set(0, 1, front, Blocks.AIR.defaultBlockState());
                 check(canStart(goal) && targetBlock(goal).equals(floor.at(0, 0, front)), "feet block without a head block: " + targetBlock(goal));
 
