@@ -155,7 +155,8 @@ public class SpawnProcess {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Surface horde spawning check for player {} at position {}", player.getName().getString(), possibleSpawnLocation);
                     }
-                    foundHordeSpawnLocation = SpawnLocationFinder.checkSpawnLocation(level, possibleSpawnLocation.getX(), possibleSpawnLocation.getY() - 1, possibleSpawnLocation.getZ());
+                    // check the top block itself (water, leaves, ...), not the block below it
+                    foundHordeSpawnLocation = SpawnLocationFinder.checkSpawnLocation(level, possibleSpawnLocation.getX(), possibleSpawnLocation.getY(), possibleSpawnLocation.getZ());
                 }
 
                 if (!foundHordeSpawnLocation) {

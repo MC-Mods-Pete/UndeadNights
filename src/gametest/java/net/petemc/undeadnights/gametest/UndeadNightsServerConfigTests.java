@@ -364,27 +364,30 @@ public class UndeadNightsServerConfigTests {
     }
 
     /**
-     * hordeWavesCanSpawnInWater false: no horde on deep water (two blocks), with the option the horde spawns on the
-     * water.
+     * hordeWavesCanSpawnInWater false: no horde on water, one or two blocks deep (before 2.4.0 the check looked at the
+     * block below the top block and let the horde spawn on one block of water), with the option the horde spawns on
+     * the water.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void surfaceHordeOnWaterOnlyWithTheOption(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         List<ServerPlayer> players = new ArrayList<>();
         runTest(helper, players, () -> {
-            try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
-                 AutoCloseable distance = distance();
-                 Floor floor = floor(helper).water(2)) {
-                ServerPlayer player = playerOn(helper, floor, players);
-                StateSaverAndLoader state = env.freshState();
-                state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
-                try (AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", false)) {
-                    List<Mob> mobs = spawnSurfaceHorde(level, state, player);
-                    check(mobs.isEmpty(), "horde on deep water without hordeWavesCanSpawnInWater: " + positions(mobs));
-                }
-                try (AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", true)) {
-                    List<Mob> mobs = spawnSurfaceHorde(level, state, player);
-                    check(mobs.size() == 3, "horde on water with hordeWavesCanSpawnInWater: " + positions(mobs));
+            for (int depth = 1; depth <= 2; depth++) {
+                try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
+                     AutoCloseable distance = distance();
+                     Floor floor = floor(helper).water(depth)) {
+                    ServerPlayer player = playerOn(helper, floor, players);
+                    StateSaverAndLoader state = env.freshState();
+                    state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
+                    try (AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", false)) {
+                        List<Mob> mobs = spawnSurfaceHorde(level, state, player);
+                        check(mobs.isEmpty(), "horde on water " + depth + " deep without hordeWavesCanSpawnInWater: " + positions(mobs));
+                    }
+                    try (AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", true)) {
+                        List<Mob> mobs = spawnSurfaceHorde(level, state, player);
+                        check(mobs.size() == 3, "horde on water " + depth + " deep with hordeWavesCanSpawnInWater: " + positions(mobs));
+                    }
                 }
             }
         });
