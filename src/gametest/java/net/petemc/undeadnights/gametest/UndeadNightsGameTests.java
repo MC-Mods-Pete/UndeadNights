@@ -225,15 +225,24 @@ public class UndeadNightsGameTests {
 
     /** The chat messages the player got since the last call (also the ones without translation key). */
     static List<Component> chatMessages(ServerPlayer player) {
-        EmbeddedChannel channel = CHANNELS.get(player);
         List<Component> messages = new ArrayList<>();
-        Object msg;
-        while ((msg = channel.readOutbound()) != null) {
+        for (Object msg : packets(player)) {
             if (msg instanceof ClientboundSystemChatPacket packet) {
                 messages.add(packet.content());
             }
         }
         return messages;
+    }
+
+    /** All packets the server sent to the player since the last call (of this method or the chat helpers). */
+    static List<Object> packets(ServerPlayer player) {
+        EmbeddedChannel channel = CHANNELS.get(player);
+        List<Object> packets = new ArrayList<>();
+        Object msg;
+        while ((msg = channel.readOutbound()) != null) {
+            packets.add(msg);
+        }
+        return packets;
     }
 
     private static String translationKey(Component component) {
