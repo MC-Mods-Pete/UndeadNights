@@ -222,6 +222,10 @@ public class HordeConfig {
                     if (hordes.isEmpty()) {
                         readingConfigFailed = true;
                         errorMessage = "hordeMobs array is empty!";
+                    } else if ((defaultHorde < 1) || (defaultHorde > hordes.size())) {
+                        // there is no random default horde, random hordes come from listOfPossibleHordes
+                        UndeadNights.LOGGER.warn("defaultHordeId {} is not valid (1 to {}), using horde 1 instead.", defaultHorde, hordes.size());
+                        defaultHorde = 1;
                     }
                 }
             } catch (Exception e) {

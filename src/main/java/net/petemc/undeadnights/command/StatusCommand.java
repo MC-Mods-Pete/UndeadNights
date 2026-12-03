@@ -28,7 +28,7 @@ public class StatusCommand {
                          "Is it HordeNight: " + UndeadNights.serverState.getHordeNight() + "\n" +
                          "SpawnCounter: " + UndeadNights.globalSpawnCounter + " of max " + MainConfig.getHordeMobsSpawnCap() + "\n" +
                          "Block breaking: " + (HordeMobsCommand.hordeZombiesCanBreakBlocks ? ("enabled, tier: " + HordeMobsCommand.hordeZombiesBlockBreakingTier) : "disabled") + "\n" +
-                         "Default Horde: " + HordeSpawner.hordeIdFromHordesConfig + ((HordeSpawner.hordeIdFromHordesConfig == 0) ? " (a horde will be chosen randomly)": "") + "\n";
+                         "Default Horde: " + HordeSpawner.hordeIdFromHordesConfig + "\n";
         source.sendSystemMessage(Component.literal(message));
 
         if (HordeConfig.getReadingConfigFailed()) {

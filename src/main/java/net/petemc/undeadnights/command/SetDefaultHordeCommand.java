@@ -17,7 +17,7 @@ public class SetDefaultHordeCommand {
         dispatcher.register(Commands.literal("undeadnights")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("default_horde")
-                .then(Commands.argument("hordeId", IntegerArgumentType.integer(0))
+                .then(Commands.argument("hordeId", IntegerArgumentType.integer(1))
                 .executes((command) -> {
                     return defaultHorde(command.getSource(), IntegerArgumentType.getInteger(command, "hordeId"));
                 }))));
@@ -26,7 +26,7 @@ public class SetDefaultHordeCommand {
     private int defaultHorde(CommandSourceStack source, int defaultHordeId) throws CommandSyntaxException {
         String message = null;
         if (HordeConfig.getConfigVariant() == 2) {
-            if ((defaultHordeId > HordeConfig.getHordes().size()) || (defaultHordeId < 0)) {
+            if (defaultHordeId > HordeConfig.getHordes().size()) {
                 HordeSpawner.hordeIdFromHordesConfig = 1;
                 message = "Not a valid hordeId, value set to 1";
             } else {

@@ -332,7 +332,8 @@ public class UndeadNightsHordeMobTests {
 
     /**
      * default_horde sets the horde that spawns when the difficulty level has no listOfPossibleHordes; an id larger
-     * than the number of hordes sets 1, and with horde config variant 1 it is always 1. status shows it.
+     * than the number of hordes sets 1, 0 is refused (also as defaultHordeId in the config), and with horde config
+     * variant 1 it is always 1. status shows it.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void defaultHordeCommandChoosesTheHorde(GameTestHelper helper) {
@@ -353,6 +354,17 @@ public class UndeadNightsHordeMobTests {
 
                 out = text(runAsConsole(level, "undeadnights default_horde 3"));
                 check(HordeSpawner.hordeIdFromHordesConfig == 1 && out.contains("Not a valid hordeId"), "default_horde 3 of 2 hordes: " + HordeSpawner.hordeIdFromHordesConfig + ", output: " + out);
+
+                // there is no random default horde: 0 is refused, in the command and in the config
+                HordeSpawner.hordeIdFromHordesConfig = 2;
+                out = text(runAsConsole(level, "undeadnights default_horde 0"));
+                check(HordeSpawner.hordeIdFromHordesConfig == 2 && !out.contains("Set default horde"), "default_horde 0: " + HordeSpawner.hordeIdFromHordesConfig + ", output: " + out);
+                out = text(runAsConsole(level, "undeadnights status"));
+                check(out.contains("Default Horde: 2") && !out.contains("random"), "status after default_horde 0: " + out);
+                for (int id : new int[]{0, -1, 3}) {
+                    env.hordes(hordesConfig(id, new String[]{"minecraft:husk", "2", "2"}, new String[]{"minecraft:zombie_villager", "2", "2"}));
+                    check(HordeConfig.getDefaultHorde() == 1, "defaultHordeId " + id + " of 2 hordes in the config: " + HordeConfig.getDefaultHorde());
+                }
 
                 env.hordes("{\n  \"configVariant\": 1,\n  \"internalConfigVersion\": 1,\n  \"maxWaveSize\": 2,\n  \"defaultMobId\": \"minecraft:husk\",\n  \"hordeMobs\": []\n}\n");
                 HordeSpawner.hordeIdFromHordesConfig = 2;
