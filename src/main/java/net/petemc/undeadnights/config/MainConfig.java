@@ -75,6 +75,10 @@ public class MainConfig
         return securityCraftCompatibility;
     }
 
+    public static boolean getHordeMobsIgnoreMobGriefing() {
+        return hordeMobsIgnoreMobGriefing;
+    }
+
     public static boolean getHordeZombiesSpawnNaturally() {
         return hordeZombiesSpawnNaturally;
     }
@@ -201,6 +205,12 @@ public class MainConfig
             .comment("If true, Horde Zombies are not able to break reinforced blocks from the Security Craft mod | default: false")
             .define("securityCraftCompatibility", false);
 
+    private static final ModConfigSpec.BooleanValue HORDE_MOBS_IGNORE_MOB_GRIEFING = BUILDER_SERVER
+            .comment("If false, horde mobs only break blocks and the TNT of Demolition Zombies only destroys blocks")
+            .comment("when the mobGriefing gamerule allows it (claim mods can forbid it too).")
+            .comment("If true, they ignore the mobGriefing gamerule | default: false")
+            .define("hordeMobsIgnoreMobGriefing", false);
+
     private static final ModConfigSpec.BooleanValue HORDE_ZOMBIES_SPAWN_NATURALLY = BUILDER_SERVER
             .comment("If true, Horde Zombies will spawn naturally | default: true")
             .define("hordeZombiesSpawnNaturally", true);
@@ -266,6 +276,7 @@ public class MainConfig
     private static boolean dynamicScalingCountsWorldDays = true;
     private static boolean preventDespawnWhenInsideMaxTrackingRange = false;
     private static boolean securityCraftCompatibility = false;
+    private static boolean hordeMobsIgnoreMobGriefing = false;
     private static boolean hordeZombiesSpawnNaturally = true;
     private static boolean eliteZombiesSpawnNaturally = true;
     private static boolean demolitionZombiesSpawnNaturally = true;
@@ -301,6 +312,7 @@ public class MainConfig
             dynamicScalingCountsWorldDays = DYNAMIC_SCALING_COUNTS_WORLD_DAYS.get();
             preventDespawnWhenInsideMaxTrackingRange = PREVENT_DESPAWN_WHEN_INSIDE_MAX_TRACKING_RANGE.get();
             securityCraftCompatibility = SECURITY_CRAFT_COMPATIBILITY.get();
+            hordeMobsIgnoreMobGriefing = HORDE_MOBS_IGNORE_MOB_GRIEFING.get();
             hordeZombiesSpawnNaturally = HORDE_ZOMBIES_SPAWN_NATURALLY.get();
             eliteZombiesSpawnNaturally = ELITE_ZOMBIES_SPAWN_NATURALLY.get();
             demolitionZombiesSpawnNaturally = DEMOLITION_ZOMBIES_SPAWN_NATURALLY.get();

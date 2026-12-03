@@ -27,6 +27,7 @@ import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.server.command.ConfigCommand;
@@ -44,6 +45,7 @@ import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.item.ModItems;
 import net.petemc.undeadnights.potion.ModPotions;
+import net.petemc.undeadnights.util.MobGriefing;
 import net.petemc.undeadnights.util.ModTags;
 
 import java.util.List;
@@ -251,5 +253,15 @@ public class GameEvents {
         }
         UndeadNights.serverState.playersNotifiedAboutGracePeriod.add(serverPlayer.getUUID());
         UndeadNights.serverState.setDirty();
+    }
+
+    // the thrown TNT and the explosion of a burning Demolition Zombie only destroy blocks (and set fire) when
+    // mobGriefing allows it; they still hurt players and mobs
+    @SubscribeEvent
+    public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (event.getExplosion().getIndirectSourceEntity() instanceof DemolitionZombieEntity demolitionZombie
+                && !MobGriefing.isAllowed(demolitionZombie)) {
+            event.getAffectedBlocks().clear();
+        }
     }
 }
