@@ -17,6 +17,7 @@ import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
 import net.petemc.undeadnights.command.HordeMobsCommand;
 import net.petemc.undeadnights.config.MainConfig;
+import net.petemc.undeadnights.util.MobGriefing;
 
 public class BreakBlockGoal extends Goal {
     private final Zombie mob;
@@ -100,6 +101,10 @@ public class BreakBlockGoal extends Goal {
         }
 
         if (this.mob.getRandom().nextFloat() < 0.4F) {
+            return false;
+        }
+
+        if (!MobGriefing.isAllowed(this.mob)) {
             return false;
         }
 

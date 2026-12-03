@@ -18,17 +18,22 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityMobGriefingEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -750,6 +755,150 @@ public class UndeadNightsBlockBreakingTests {
                 if (item.getItem().is(Items.TNT)) tnt += item.getItem().getCount();
             }
             check(tnt == 7, tnt + " TNT dropped, expected 7");
+        }
+        helper.succeed();
+    }
+
+    // ================================================================ mobGriefing
+
+    /** Entity for which a test listener denies mobGriefing, like a claim mod would (null = none). */
+    private static volatile Entity griefingDeniedFor;
+    private static boolean griefingListenerRegistered;
+
+    private static void denyGriefingFor(Entity entity) {
+        if (!griefingListenerRegistered) {
+            MinecraftForge.EVENT_BUS.addListener((EntityMobGriefingEvent event) -> {
+                if (griefingDeniedFor != null && event.getEntity() == griefingDeniedFor) event.setResult(Event.Result.DENY);
+            });
+            griefingListenerRegistered = true;
+        }
+        griefingDeniedFor = entity;
+    }
+
+    private static void mobGriefing(ServerLevel level, boolean value) {
+        level.getGameRules().getRule(GameRules.RULE_MOBGRIEFING).set(value, level.getServer());
+    }
+
+    /**
+     * The block breaking follows the mobGriefing gamerule and the Forge event behind it (claim mods), unless
+     * hordeMobsIgnoreMobGriefing is set.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void blockBreakingFollowsMobGriefing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        boolean griefing = level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                floor.set(0, 1, ZOMBIE_Z + 1, Blocks.DIRT.defaultBlockState());
+                blockBreaking(true, 4);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                BreakBlockGoal goal = breakGoal(zombie);
+
+                mobGriefing(level, false);
+                check(!canStart(goal), "block breaking with mobGriefing false");
+                try (AutoCloseable ignore = TestConfig.override("hordeMobsIgnoreMobGriefing", true)) {
+                    check(canStart(goal), "no block breaking with mobGriefing false and hordeMobsIgnoreMobGriefing");
+                }
+
+                mobGriefing(level, true);
+                check(canStart(goal), "no block breaking with mobGriefing true");
+                denyGriefingFor(zombie);
+                check(!canStart(goal), "block breaking although the mob griefing event was denied (claim mod)");
+                try (AutoCloseable ignore = TestConfig.override("hordeMobsIgnoreMobGriefing", true)) {
+                    check(canStart(goal), "no block breaking with the denied event and hordeMobsIgnoreMobGriefing");
+                }
+            } finally {
+                griefingDeniedFor = null;
+                mobGriefing(level, griefing);
+            }
+        });
+    }
+
+    /** Lets a primed TNT with the owner explode at once at the feet position (relative to the middle of the floor). */
+    private static void explodeTnt(TestFloor floor, BlockPos relative, net.minecraft.world.entity.LivingEntity owner) {
+        BlockPos pos = floor.at(relative.getX(), relative.getY(), relative.getZ());
+        PrimedTnt tnt = new PrimedTnt(floor.level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, owner);
+        tnt.setDeltaMovement(0, 0, 0);
+        tnt.setFuse(1);
+        floor.level.addFreshEntity(tnt);
+        tnt.tick();
+        check(tnt.isRemoved(), "TNT did not explode");
+    }
+
+    private static int fire(TestFloor floor) {
+        int fire = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(floor.at(-8, -2, -8), floor.at(8, 4, 8))) {
+            if (floor.level.getBlockState(pos).is(Blocks.FIRE)) fire++;
+        }
+        return fire;
+    }
+
+    /**
+     * The TNT of a Demolition Zombie and the explosion of a burning one only destroy blocks (and set fire) when
+     * mobGriefing allows it, but still hurt; TNT of others is not affected.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void demolitionZombieExplosionsFollowMobGriefing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        boolean griefing = level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+        BlockPos below = new BlockPos(0, -1, ZOMBIE_Z);
+        try (TestEnv env = new TestEnv(level.getServer())) {
+            mobGriefing(level, false);
+            // burning Demolition Zombie: no hole, no fire, but the pig next to it is hurt
+            for (int i = 0; i < 3; i++) {
+                try (TestFloor floor = TestFloor.above(helper)) {
+                    DemolitionZombieEntity zombie = demolitionZombie(floor, 3, 3);
+                    Pig pig = EntityType.PIG.create(level);
+                    check(pig != null, "could not create a pig");
+                    BlockPos pigPos = floor.at(2, 0, ZOMBIE_Z);
+                    pig.moveTo(pigPos.getX() + 0.5, pigPos.getY(), pigPos.getZ() + 0.5, 0, 0);
+                    level.addFreshEntity(pig);
+                    zombie.setSecondsOnFire(5);
+                    zombie.hurt(level.damageSources().generic(), 1);
+                    check(zombie.isRemoved(), "burning demolition zombie did not explode");
+                    check(!floor.level.getBlockState(floor.at(below.getX(), below.getY(), below.getZ())).isAir(), "burning demolition zombie destroyed blocks with mobGriefing false");
+                    check(fire(floor) == 0, "burning demolition zombie set " + fire(floor) + " fire with mobGriefing false");
+                    check(pig.isDeadOrDying() || pig.getHealth() < pig.getMaxHealth(), "explosion with mobGriefing false did not hurt the pig");
+                }
+            }
+            // thrown TNT of a Demolition Zombie: no hole
+            try (TestFloor floor = TestFloor.above(helper)) {
+                DemolitionZombieEntity zombie = demolitionZombie(floor, 3, 3);
+                explodeTnt(floor, new BlockPos(0, 0, 4), zombie);
+                check(!level.getBlockState(floor.at(0, -1, 4)).isAir(), "TNT of a demolition zombie destroyed blocks with mobGriefing false");
+            }
+            // ... with hordeMobsIgnoreMobGriefing it does
+            try (TestFloor floor = TestFloor.above(helper);
+                 AutoCloseable ignore = TestConfig.override("hordeMobsIgnoreMobGriefing", true)) {
+                DemolitionZombieEntity zombie = demolitionZombie(floor, 3, 3);
+                explodeTnt(floor, new BlockPos(0, 0, 4), zombie);
+                check(level.getBlockState(floor.at(0, -1, 4)).isAir(), "TNT of a demolition zombie destroyed no blocks with hordeMobsIgnoreMobGriefing");
+                zombie.setSecondsOnFire(5);
+                zombie.hurt(level.damageSources().generic(), 1);
+                check(level.getBlockState(floor.at(below.getX(), below.getY(), below.getZ())).isAir(), "burning demolition zombie destroyed no blocks with hordeMobsIgnoreMobGriefing");
+            }
+            // TNT without a Demolition Zombie as owner is not affected
+            try (TestFloor floor = TestFloor.above(helper)) {
+                explodeTnt(floor, new BlockPos(0, 0, 4), null);
+                check(level.getBlockState(floor.at(0, -1, 4)).isAir(), "TNT without owner destroyed no blocks with mobGriefing false");
+            }
+            // mobGriefing true: the TNT of a Demolition Zombie destroys blocks again
+            mobGriefing(level, true);
+            try (TestFloor floor = TestFloor.above(helper)) {
+                DemolitionZombieEntity zombie = demolitionZombie(floor, 3, 3);
+                explodeTnt(floor, new BlockPos(0, 0, 4), zombie);
+                check(level.getBlockState(floor.at(0, -1, 4)).isAir(), "TNT of a demolition zombie destroyed no blocks with mobGriefing true");
+            }
+        } catch (GameTestAssertException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            mobGriefing(level, griefing);
         }
         helper.succeed();
     }
