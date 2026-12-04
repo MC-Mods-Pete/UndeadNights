@@ -1,7 +1,6 @@
 package net.petemc.undeadnights.stats;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.petemc.undeadnights.UndeadNights;
@@ -10,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -19,7 +19,7 @@ import java.util.UUID;
  * <ul>
  *   <li>horde mobs killed: a mob of a horde (wave, boss, lure, command or random horde) dies and a player gets the kill
  *   credit (like the vanilla kill statistics, also with arrows, TNT or a tamed wolf)</li>
- *   <li>horde nights survived: the player is alive in the Overworld when the horde night ends and did not die during it</li>
+ *   <li>horde nights survived: the player is alive in a horde dimension when the horde night ends and did not die during it</li>
  *   <li>waves survived: a wave (or the boss horde) spawned for the player and the player did not die until the next
  *   wave for them or the end of the horde night</li>
  *   <li>boss hordes defeated: all mobs of the boss horde of a player died (killed by anyone); if one of them despawns or
@@ -81,13 +81,13 @@ public class HordeStatistics {
         state.setDirty();
     }
 
-    /** Called once when the horde night is over, before the next day starts. */
-    public static void hordeNightEnded(ServerLevel level) {
+    /** Called once when the horde night is over, before the next day starts, with the living players in the horde dimensions. */
+    public static void hordeNightEnded(List<ServerPlayer> players) {
         StateSaverAndLoader state = state();
         if (state == null) {
             return;
         }
-        for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+        for (ServerPlayer player : players) {
             if (!state.playersDiedInHordeNight.contains(player.getUUID())) {
                 player.awardStat(ModStats.HORDE_NIGHTS_SURVIVED.get());
             }

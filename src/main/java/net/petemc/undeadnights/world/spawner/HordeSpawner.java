@@ -16,6 +16,7 @@ import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.stats.HordeStatistics;
 import net.petemc.undeadnights.util.CaveSpawnSearchTask;
+import net.petemc.undeadnights.util.HordeDimensions;
 import net.petemc.undeadnights.util.RandomExtention;
 import net.petemc.undeadnights.util.SpawnLocationFinder;
 import net.petemc.undeadnights.util.SpawnProcess;
@@ -66,6 +67,11 @@ public class HordeSpawner {
 
         if (playerInCave) {
             UUID uuid = player.getUUID();
+            CaveSpawnSearchTask running = pendingCaveSearches.get(uuid);
+            if (running != null && running.getLevel() != level) {
+                // the player changed the dimension during the search: start again in the new level
+                pendingCaveSearches.remove(uuid);
+            }
             if (!pendingCaveSearches.containsKey(uuid)) {
                 pendingCaveSearches.put(uuid, new CaveSpawnSearchTask(
                         level, player,
@@ -197,8 +203,9 @@ public class HordeSpawner {
         if (!UndeadNights.serverState.entitiesWithPendingHorde.isEmpty()) {
             for (var playerUUID : UndeadNights.serverState.entitiesWithPendingHorde.stream().toList()) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(playerUUID)) {
-                    Entity entity = level.getEntity(playerUUID);
-                    if (entity instanceof ServerPlayer serverPlayer) {
+                    // the horde spawns in the level of the player; in a dimension without hordes it stays pending
+                    ServerPlayer serverPlayer = HordeDimensions.playerInHordeDimension(level.getServer(), playerUUID);
+                    if (serverPlayer != null) {
                         boolean spawnTriggeredByCommand = SpawnHordeCommand.isPendingCommandHorde(playerUUID);
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Processing pending horde spawn for player {}.", serverPlayer.getName().getString());
@@ -206,7 +213,7 @@ public class HordeSpawner {
                         // for the statistics: the mobs of the boss horde
                         Set<UUID> mobsBeforeBossHorde = UndeadNights.serverState.isBossHordeFor(playerUUID)
                                 ? new HashSet<>(UndeadNights.serverState.spawnedHordeMobs) : null;
-                        SpawnHordeResult result = spawnHorde(level, serverPlayer, randomSource);
+                        SpawnHordeResult result = spawnHorde(serverPlayer.serverLevel(), serverPlayer, randomSource);
                         if ((result == SpawnHordeResult.FAILED) || (result == SpawnHordeResult.DONE)) {
                             Set<UUID> bossHordeMobs = null;
                             if (mobsBeforeBossHorde != null) {
@@ -243,8 +250,8 @@ public class HordeSpawner {
         // clean up players that lost the Lure Horde effect
         if (!UndeadNights.serverState.entitiesWithReceivedHorde.isEmpty()) {
             for (var playerUUID : UndeadNights.serverState.entitiesWithReceivedHorde.stream().toList()) {
-                Entity entity = level.getEntity(playerUUID);
-                if (entity instanceof ServerPlayer serverPlayer) {
+                ServerPlayer serverPlayer = HordeDimensions.playerInHordeDimension(level.getServer(), playerUUID);
+                if (serverPlayer != null) {
                     if (!serverPlayer.hasEffect(ModEffects.LURE_HORDE) &&
                             !serverPlayer.hasEffect(ModEffects.STRONG_LURE_HORDE)) {
                         UndeadNights.serverState.entitiesWithReceivedHorde.remove(playerUUID);
@@ -263,7 +270,7 @@ public class HordeSpawner {
         UndeadNights.serverState.setPrevNormalizedTimeOfDay(normalizedTimeOfDay);
 
         // for the dynamic scaling with played days only (dynamicScalingCountsWorldDays false)
-        if (!level.getPlayers(LivingEntity::isAlive).isEmpty()) {
+        if (!HordeDimensions.hordePlayers(level.getServer()).isEmpty()) {
             UndeadNights.serverState.setPlayerSeenSinceDynamicScalingCheck(true);
         }
 
@@ -290,7 +297,7 @@ public class HordeSpawner {
             if ((withinBossHordeTime) && !UndeadNights.serverState.isSpawnBossHorde()) {
                 if (bossHordeTime <= normalizedTimeOfDay) {
                     UndeadNights.serverState.setSpawnBossHorde(true);
-                    List<ServerPlayer> players = level.getPlayers(LivingEntity::isAlive);
+                    List<ServerPlayer> players = HordeDimensions.hordePlayers(level.getServer());
                     if (!players.isEmpty()) {
                         Collections.shuffle(players);
                         randomValue = randomSource.nextInt(players.size());
@@ -351,7 +358,7 @@ public class HordeSpawner {
                 if (UndeadNights.serverState.getGracePeriod() > 0) {
                     UndeadNights.serverState.setGracePeriod(UndeadNights.serverState.getGracePeriod() - 1);
                     if (MainConfig.getSendHordeNightsCountdownMessage()) {
-                        for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                        for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
                             player.sendSystemMessage(Component.translatable("message.undeadnights.days_of_grace_remaining", String.valueOf(UndeadNights.serverState.getGracePeriod())));
                         }
                     }
@@ -363,7 +370,7 @@ public class HordeSpawner {
                 }
                 UndeadNights.serverState.setDaysCounter(UndeadNights.serverState.getDaysCounter() - 1);
                 if ((UndeadNights.serverState.getDaysCounter() > 0) && (MainConfig.getSendHordeNightsCountdownMessage())) {
-                    for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                    for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
                         if (UndeadNights.serverState.getDaysCounter() > 1) {
                             player.sendSystemMessage(Component.translatable("message.undeadnights.nights_remaining", String.valueOf(UndeadNights.serverState.getDaysCounter())));
                         } else {
@@ -384,8 +391,8 @@ public class HordeSpawner {
                             (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap())) {
                         randomValue = randomSource.nextIntBetweenInclusive(1, 100);
                         if ((randomValue > (100 - UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getChanceForRandomHorde()))) {
-                            for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
-                                SpawnHordeResult randomHordeResult = spawnHorde(level, player, randomSource);
+                            for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
+                                SpawnHordeResult randomHordeResult = spawnHorde(player.serverLevel(), player, randomSource);
                                 if (randomHordeResult == SpawnHordeResult.FAILED) {
                                     // no spawn location for this player, the other players still get their random horde
                                     continue;
@@ -424,6 +431,7 @@ public class HordeSpawner {
                     if (!(randomSource.nextFloat() < 0.03F)) {
                         return 0;
                     }
+                    // stray horde zombies only in the Overworld
                     for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
                         BlockPos pos = SpawnLocationFinder.getBlockPosWithDistance(player.blockPosition(), level, MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
                         if (!SpawnLocationFinder.checkSpawnLocation(level, pos.getX(), pos.getY() - 1, pos.getZ())) {
@@ -461,7 +469,7 @@ public class HordeSpawner {
                     UndeadNights.serverState.setSpawnZombies(true);
                     UndeadNights.serverState.setFirstWaveHasSpawned(false);
                     if (MainConfig.getSendHordeNightMessages()) {
-                        for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                        for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
                             player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night").withStyle(ChatFormatting.RED));
                         }
                     }
@@ -485,7 +493,7 @@ public class HordeSpawner {
 
                 int playerWithHordes = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getNumberOfPlayersToGetHordePerHordeEvent();
                 boolean allPlayersGetHordes = (playerWithHordes == 0);
-                List<ServerPlayer> players = level.getPlayers(LivingEntity::isAlive);
+                List<ServerPlayer> players = HordeDimensions.hordePlayers(level.getServer());
                 if (players.isEmpty()) {
                     // nobody can get a wave right now, keep the wave until a player is alive in the Overworld again
                     return 0;
@@ -530,7 +538,7 @@ public class HordeSpawner {
                 // causing a new task (and a new chat message) to be created next tick.
                 pendingCaveSearches.clear();
                 if (MainConfig.getSendHordeNightMessages()) {
-                    for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                    for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
                         if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getAllDayLongHordeNights()) {
                             player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night_over"));
                         } else {
@@ -548,7 +556,7 @@ public class HordeSpawner {
                     UndeadNights.serverState.entitiesWithPendingWave.clear();
                     UndeadNights.serverState.setDirty();
                 }
-                HordeStatistics.hordeNightEnded(level);
+                HordeStatistics.hordeNightEnded(HordeDimensions.hordePlayers(level.getServer()));
                 UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
                 if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight() != 0) {
                     UndeadNights.serverState.setHordesCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight() + 1);
@@ -572,7 +580,7 @@ public class HordeSpawner {
                 checkDynamicScalingDay((int) (level.getDayTime() / 24000L) + 1);
             }
 
-            if ((normalizedTimeOfDay >= 11500) && !level.getPlayers(LivingEntity::isAlive).isEmpty() && UndeadNights.automaticDifficultyProgressionActive) {
+            if ((normalizedTimeOfDay >= 11500) && !HordeDimensions.hordePlayers(level.getServer()).isEmpty() && UndeadNights.automaticDifficultyProgressionActive) {
                 boolean flag = false;
                 if (UndeadNights.serverState.isPerformDifficultySwitchCheck()) {
                     flag = UndeadNights.difficultyConfig.checkForDifficultyLevelSwitch((int) (level.getDayTime() / 24000L)+1, randomSource);
@@ -580,7 +588,7 @@ public class HordeSpawner {
                 }
                 if ((flag || !UndeadNights.serverState.isFirstDifficultyLevelPrinted()) &&
                         (UndeadNights.difficultyConfig.getDifficultyLevels().size() > 1)) {
-                    for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                    for (ServerPlayer player : HordeDimensions.hordePlayers(level.getServer())) {
                         player.sendSystemMessage(Component.literal(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultyName()).withStyle(ChatFormatting.YELLOW));
                     }
                     if (MainConfig.getPrintDebugMessages()) {
