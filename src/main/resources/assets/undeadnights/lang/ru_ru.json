@@ -15,6 +15,7 @@
   "message.undeadnights.last_nights": "Это последняя ночь перед следующей ночью нежити!",
   "message.undeadnights.horde_night": "Солнце начинает клониться к закату, и вы чувствуете беспокойство из-за предстоящей ночи...",
   "message.undeadnights.horde_spawned": "Появилась орда!",
+  "message.undeadnights.boss_horde_spawned": "Появилась босс-орда!",
   "message.undeadnights.horde_spawned_direction": "Появилась орда на %s!",
   "message.undeadnights.boss_horde_spawned_direction": "Появилась босс-орда на %s!",
   "direction.undeadnights.north": "севере",
