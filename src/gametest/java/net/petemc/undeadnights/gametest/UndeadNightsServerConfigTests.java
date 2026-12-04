@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +29,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.sound.UndeadNightsSounds;
+import net.petemc.undeadnights.util.SpawnProcess;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
 
 import java.util.ArrayList;
@@ -39,6 +42,7 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.CENTRE;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.SYNC;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatKeys;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatMessages;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.discardHordeMobs;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordeOf;
@@ -141,6 +145,11 @@ public class UndeadNightsServerConfigTests {
         List<String> list = new ArrayList<>();
         for (Mob mob : mobs) list.add(mob.blockPosition().toShortString());
         return list.toString();
+    }
+
+    /** True if the player got the horde has spawned message (with or without the direction) since the last call. */
+    private static boolean hordeMessage(ServerPlayer player) {
+        return chatKeys(player).stream().anyMatch(k -> k.startsWith("message.undeadnights.horde_spawned"));
     }
 
     private static AutoCloseable distance() {
@@ -250,10 +259,10 @@ public class UndeadNightsServerConfigTests {
                 try (AutoCloseable cap = TestConfig.override("hordeMobsSpawnCap", UndeadNights.globalSpawnCounter + 2)) {
                     List<Mob> mobs = spawnSurfaceHorde(level, state, player);
                     check(mobs.size() == 2, "horde of 5 with room for 2 under the cap: " + mobs.size() + " mobs");
-                    check(chatKeys(player).contains("message.undeadnights.horde_spawned"), "no horde message for the part of the horde");
+                    check(hordeMessage(player), "no horde message for the part of the horde");
                     mobs = spawnSurfaceHorde(level, state, player);
                     check(mobs.isEmpty(), "horde with the cap reached: " + mobs.size() + " mobs");
-                    check(!chatKeys(player).contains("message.undeadnights.horde_spawned"), "horde message without a horde");
+                    check(!hordeMessage(player), "horde message without a horde");
                     String output = text(runAsConsole(level, "undeadnights spawn_horde"));
                     check(output.contains("cap") || !state.entitiesWithPendingHorde.contains(player.getUUID()), "spawn_horde with the cap reached: " + output);
                     check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "spawn_horde requested a horde with the cap reached");
@@ -282,7 +291,7 @@ public class UndeadNightsServerConfigTests {
                         for (Object packet : packets(player)) {
                             if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket p
                                     && p.content().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
-                                    && t.getKey().equals("message.undeadnights.horde_spawned")) chat = true;
+                                    && t.getKey().startsWith("message.undeadnights.horde_spawned")) chat = true;
                             if (packet instanceof ClientboundSoundPacket p && p.getSound().value() == UndeadNightsSounds.HORDE_SCREAM.get()) scream = true;
                         }
                         check(chat == option, "hordeSpawnedMessageAndSound " + option + ": message " + chat);
@@ -539,6 +548,89 @@ public class UndeadNightsServerConfigTests {
                 runAsConsole(level, "undeadnights status");
                 runAsConsole(level, "undeadnights spawn_horde");
                 tickSpawner(level);
+            }
+        });
+    }
+
+    // ================================================================ direction in the horde message
+
+    private static final String[] DIRECTIONS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
+
+    /** The 8 compass directions of an offset, each 45 degrees wide around its middle; north = -Z, east = +X. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void compassDirectionHasEightSectors(GameTestHelper helper) {
+        int[][] middles = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+        for (int i = 0; i < 8; i++) {
+            String direction = SpawnProcess.compassDirection(middles[i][0] * 7, middles[i][1] * 7);
+            check(DIRECTIONS[i].equals(direction), "offset " + middles[i][0] + "/" + middles[i][1] + ": " + direction + ", expected " + DIRECTIONS[i]);
+            for (int step = -20; step <= 20; step += 5) {
+                double rad = Math.toRadians(i * 45 + step);
+                String near = SpawnProcess.compassDirection(Math.sin(rad) * 7, -Math.cos(rad) * 7);
+                check(DIRECTIONS[i].equals(near), (i * 45 + step) + " degrees: " + near + ", expected " + DIRECTIONS[i]);
+            }
+        }
+        // the borders at 22.5 degrees: x 2 z -5 is north (21.8 degrees), x 3 z -5 north-east (31 degrees)
+        check("north".equals(SpawnProcess.compassDirection(2, -5)), "2/-5: " + SpawnProcess.compassDirection(2, -5));
+        check("north_east".equals(SpawnProcess.compassDirection(3, -5)), "3/-5: " + SpawnProcess.compassDirection(3, -5));
+        check("north".equals(SpawnProcess.compassDirection(-2, -5)), "-2/-5: " + SpawnProcess.compassDirection(-2, -5));
+        check("north_west".equals(SpawnProcess.compassDirection(-3, -5)), "-3/-5: " + SpawnProcess.compassDirection(-3, -5));
+        check(SpawnProcess.compassDirection(0, 0) == null, "no offset: " + SpawnProcess.compassDirection(0, 0));
+        helper.succeed();
+    }
+
+    /**
+     * The horde has spawned message tells the direction of the horde: water everywhere except a piece of the ring at
+     * the spawn distance in one direction, so the horde can only spawn there. hordeSpawnedMessageShowsDirection false:
+     * the message without the direction.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void hordeSpawnedMessageShowsTheDirection(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            for (int i = 0; i < 8; i++) {
+                try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
+                     AutoCloseable distance = distance();
+                     AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", false);
+                     TestFloor floor = TestFloor.above(helper).water(2)) {
+                    for (int x = -TestFloor.HALF; x <= TestFloor.HALF; x++) {
+                        for (int z = -TestFloor.HALF; z <= TestFloor.HALF; z++) {
+                            double r = Math.sqrt(x * x + z * z);
+                            double angle = Math.toDegrees(Math.atan2(x, -z));
+                            double off = Math.abs(((angle - i * 45) % 360 + 540) % 360 - 180);
+                            if (r >= DISTANCE_MIN - 1.1 && r <= DISTANCE_MAX + 0.5 && off <= 20) {
+                                for (int y = 0; y <= 7; y++) floor.set(x, y, z, Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                    ServerPlayer player = playerOn(helper, floor, players);
+                    StateSaverAndLoader state = env.freshState();
+                    state.setPrevNormalizedTimeOfDay(level.getDayTime() % 24000L);
+                    List<Component> messages = List.of();
+                    for (int tries = 0; tries < 10 && messages.isEmpty(); tries++) {
+                        spawnSurfaceHorde(level, state, player).forEach(Entity::discard);
+                        messages = chatMessages(player).stream().filter(m -> m.getContents() instanceof TranslatableContents).toList();
+                    }
+                    check(messages.size() == 1, DIRECTIONS[i] + ": " + messages.size() + " messages");
+                    TranslatableContents t = (TranslatableContents) messages.get(0).getContents();
+                    check(t.getKey().equals("message.undeadnights.horde_spawned_direction") && t.getArgs().length == 1
+                            && t.getArgs()[0] instanceof Component arg && arg.getContents() instanceof TranslatableContents d
+                            && d.getKey().equals("direction.undeadnights." + DIRECTIONS[i]),
+                            "horde in the " + DIRECTIONS[i] + ": message " + messages.get(0));
+
+                    if (i == 0) {
+                        try (AutoCloseable option = TestConfig.override("hordeSpawnedMessageShowsDirection", false)) {
+                            messages = List.of();
+                            for (int tries = 0; tries < 10 && messages.isEmpty(); tries++) {
+                                spawnSurfaceHorde(level, state, player).forEach(Entity::discard);
+                                messages = chatMessages(player).stream().filter(m -> m.getContents() instanceof TranslatableContents).toList();
+                            }
+                            check(messages.size() == 1 && ((TranslatableContents) messages.get(0).getContents()).getKey().equals("message.undeadnights.horde_spawned")
+                                    && ((TranslatableContents) messages.get(0).getContents()).getArgs().length == 0,
+                                    "hordeSpawnedMessageShowsDirection false: " + messages);
+                        }
+                    }
+                }
             }
         });
     }

@@ -43,7 +43,7 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.tickAt;
 public class UndeadNightsHordeNightTests {
     private static final long DAY = 24000L;
     private static final String KEY_HORDE_NIGHT = "message.undeadnights.horde_night";
-    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned_direction";
     private static final String KEY_HORDE_NIGHT_OVER = "message.undeadnights.horde_night_over";
     private static final String KEY_HORDE_TIME_OVER = "message.undeadnights.horde_time_over";
     private static final String KEY_NIGHTS_REMAINING = "message.undeadnights.nights_remaining";

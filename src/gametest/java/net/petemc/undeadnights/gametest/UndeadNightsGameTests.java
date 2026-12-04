@@ -890,8 +890,8 @@ public class UndeadNightsGameTests {
 
     // ================================================================ boss horde (PR #8)
 
-    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
-    private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned";
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned_direction";
+    private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned_direction";
 
     /** Difficulty config with the boss horde enabled (boss horde 2 = strays, normal horde 1 = husks). */
     private static TestEnv bossHordeEnv(ServerLevel level) {

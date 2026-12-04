@@ -25,6 +25,8 @@ public class MainConfig
 
     public static boolean getHordeSpawnedMessageAndSound() { return hordeSpawnedMessageAndSound; }
 
+    public static boolean getHordeSpawnedMessageShowsDirection() { return hordeSpawnedMessageShowsDirection; }
+
     public static int getDistanceMin() {
         return distanceMin;
     }
@@ -141,6 +143,11 @@ public class MainConfig
     private static final ForgeConfigSpec.BooleanValue HORDE_SPAWNED_MESSAGE_AND_SOUND = BUILDER_SERVER
             .comment("If true, the horde has spawned message and the horde sound are enabled | default: true")
             .define("hordeSpawnedMessageAndSound", true);
+
+    private static final ForgeConfigSpec.BooleanValue HORDE_SPAWNED_MESSAGE_SHOWS_DIRECTION = BUILDER_SERVER
+            .comment("Only used if hordeSpawnedMessageAndSound is true.")
+            .comment("If true, the horde has spawned message tells the direction of the horde (north, north-east, ...) | default: true")
+            .define("hordeSpawnedMessageShowsDirection", true);
 
     private static final ForgeConfigSpec.IntValue DISTANCE_MIN = BUILDER_SERVER
             .comment("Minimum distance a horde will spawn away from the player | default: 70")
@@ -260,6 +267,7 @@ public class MainConfig
     private static boolean restartCountdownWhenHordeNightChanceFails = true;
     private static boolean sendHordeNightsCountdownMessage = false;
     private static boolean hordeSpawnedMessageAndSound = true;
+    private static boolean hordeSpawnedMessageShowsDirection = true;
     private static int distanceMin = 70;
     private static int distanceMax = 75;
     private static int hordeMobsSpawnCap = 100;
@@ -296,6 +304,7 @@ public class MainConfig
             restartCountdownWhenHordeNightChanceFails = RESTART_COUNTDOWN_WHEN_HORDE_NIGHT_CHANCE_FAILS.get();
             sendHordeNightsCountdownMessage = SEND_HORDE_NIGHTS_COUNTDOWN_MESSAGE.get();
             hordeSpawnedMessageAndSound = HORDE_SPAWNED_MESSAGE_AND_SOUND.get();
+            hordeSpawnedMessageShowsDirection = HORDE_SPAWNED_MESSAGE_SHOWS_DIRECTION.get();
             distanceMin = DISTANCE_MIN.get();
             distanceMax = DISTANCE_MAX.get();
             hordeMobsSpawnCap = HORDE_MOBS_SPAWN_CAP.get();

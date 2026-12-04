@@ -53,6 +53,22 @@ public class SpawnProcess {
         return spawnHordeImplementation(level, player, randomSource, cavePos);
     }
 
+    private static final String[] COMPASS_DIRECTIONS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
+
+    /**
+     * One of the 8 compass directions (north, north_east, ... as in the translation keys direction.undeadnights.*)
+     * of the horizontal offset dx/dz, null for no offset. Minecraft: north = -Z, east = +X.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static String compassDirection(double dx, double dz) {
+        if (dx == 0 && dz == 0) {
+            return null;
+        }
+        double degrees = Math.toDegrees(Math.atan2(dx, -dz)); // 0 = north, 90 = east
+        int sector = Math.floorMod((int) Math.floor((degrees + 22.5) / 45.0), 8);
+        return COMPASS_DIRECTIONS[sector];
+    }
+
     // spawn a horde for the given player at a suitable location
     // If caveOverridePos is non-null the position-search loop is skipped and that
     // position is used directly (used by the tick-based CaveSpawnSearchTask flow).
@@ -330,12 +346,13 @@ public class SpawnProcess {
                 if (spawnCounter != 0) {
                     if (MainConfig.getHordeSpawnedMessageAndSound()) {
                         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), UndeadNightsSounds.HORDE_SCREAM.get(), SoundSource.HOSTILE, 4.0F, 1);
-                        if (spawnBossHorde) {
-                            //HordeSpawner.bossHordeSpawned = true;
-                            player.sendSystemMessage(Component.translatable("message.undeadnights.boss_horde_spawned").withStyle(ChatFormatting.DARK_RED));
-                        } else {
-                            player.sendSystemMessage(Component.translatable("message.undeadnights.horde_spawned").withStyle(ChatFormatting.RED));
-                        }
+                        String key = spawnBossHorde ? "message.undeadnights.boss_horde_spawned" : "message.undeadnights.horde_spawned";
+                        String direction = MainConfig.getHordeSpawnedMessageShowsDirection()
+                                ? compassDirection(possibleSpawnLocation.getX() + 0.5 - player.getX(), possibleSpawnLocation.getZ() + 0.5 - player.getZ())
+                                : null;
+                        Component message = direction == null ? Component.translatable(key)
+                                : Component.translatable(key + "_direction", Component.translatable("direction.undeadnights." + direction));
+                        player.sendSystemMessage(message.copy().withStyle(spawnBossHorde ? ChatFormatting.DARK_RED : ChatFormatting.RED));
                     }
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Horde with {} mobs was spawned for player {} (removing from horde lists)", spawnCounter, player.getName().getString());
