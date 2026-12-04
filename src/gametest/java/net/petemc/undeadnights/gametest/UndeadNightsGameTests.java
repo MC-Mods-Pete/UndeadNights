@@ -894,7 +894,7 @@ public class UndeadNightsGameTests {
     private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned";
 
     /** Difficulty config with the boss horde enabled (boss horde 2 = strays, normal horde 1 = husks). */
-    private static TestEnv bossHordeEnv(ServerLevel level) {
+    static TestEnv bossHordeEnv(ServerLevel level) {
         JsonObject difficulty = TestEnv.defaultDifficulty();
         JsonObject hordes = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordes");
         hordes.addProperty("bossHordeEnabled", true);
@@ -1302,12 +1302,27 @@ public class UndeadNightsGameTests {
                 else if (type == boolean.class) value = !f.getBoolean(defaults);
                 else if (type == UUID.class) value = UUID.randomUUID();
                 else if (Set.class.isAssignableFrom(type)) value = new HashSet<>(Set.of(UUID.randomUUID(), UUID.randomUUID()));
+                else if (java.util.Map.class.isAssignableFrom(type)) {
+                    // UUID -> set of UUIDs or UUID -> Integer
+                    java.lang.reflect.Type valueType = ((java.lang.reflect.ParameterizedType) f.getGenericType()).getActualTypeArguments()[1];
+                    java.util.Map<UUID, Object> map = new java.util.HashMap<>();
+                    for (int i = 0; i < 2; i++) {
+                        if (valueType == Integer.class) map.put(UUID.randomUUID(), n * 10 + i);
+                        else if (valueType instanceof java.lang.reflect.ParameterizedType p && Set.class.isAssignableFrom((Class<?>) p.getRawType()))
+                            map.put(UUID.randomUUID(), new HashSet<>(Set.of(UUID.randomUUID(), UUID.randomUUID())));
+                        else throw new GameTestAssertException("field " + f.getName() + " has a map type the test does not know: " + f.getGenericType());
+                    }
+                    value = map;
+                }
                 else throw new GameTestAssertException("field " + f.getName() + " has a type the test does not know: " + type.getName());
                 if (type == boolean.class || type == UUID.class) {
                     f.set(state, value);
                 } else if (Set.class.isAssignableFrom(type)) {
                     @SuppressWarnings("unchecked") Set<UUID> set = (Set<UUID>) f.get(state);
                     set.addAll((Set<UUID>) value);
+                } else if (java.util.Map.class.isAssignableFrom(type)) {
+                    @SuppressWarnings("unchecked") java.util.Map<UUID, Object> map = (java.util.Map<UUID, Object>) f.get(state);
+                    map.putAll((java.util.Map<UUID, Object>) value);
                 } else {
                     f.set(state, value);
                 }

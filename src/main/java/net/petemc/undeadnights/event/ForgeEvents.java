@@ -20,11 +20,13 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.living.ZombieEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.command.ConfigCommand;
@@ -39,6 +41,7 @@ import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.EliteZombieEntity;
 import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
+import net.petemc.undeadnights.stats.HordeStatistics;
 import net.petemc.undeadnights.util.MobGriefing;
 import net.petemc.undeadnights.util.ModTags;
 
@@ -66,6 +69,7 @@ public class ForgeEvents {
                     if (UndeadNights.serverState.hordeMobsToRemove.contains(event.getEntity().getUUID())) {
                         UndeadNights.serverState.hordeMobsToRemove.remove(event.getEntity().getUUID());
                         UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                        HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
                         event.getEntity().remove(Entity.RemovalReason.DISCARDED);
                         event.setCanceled(true);
                         if (MainConfig.getPrintDebugMessages()) {
@@ -114,6 +118,9 @@ public class ForgeEvents {
                         if ((event.getEntity().getRemovalReason() == Entity.RemovalReason.KILLED) || (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED)) {
                             UndeadNights.globalSpawnCounter--;
                             UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                            if (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED) {
+                                HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
+                            }
                             if (MainConfig.getPrintDebugMessages()) {
                                 if (event.getEntity().getRemovalReason() != null) {
                                     UndeadNights.LOGGER.info("UNLOAD GlobalSpawnCount: {} {} {}", UndeadNights.globalSpawnCounter, event.getEntity().getRemovalReason().name(), event.getEntity().getUUID());
@@ -218,6 +225,7 @@ public class ForgeEvents {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || (UndeadNights.serverState == null) || !MainConfig.getUndeadNightsEnabled()) {
             return;
         }
+        HordeStatistics.onPlayerLoggedIn(serverPlayer);
         // tell operators (and the singleplayer owner) on every login that a config file is broken
         if (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile())) {
             if (HordeConfig.getReadingConfigFailed()) {
@@ -241,6 +249,14 @@ public class ForgeEvents {
         }
         UndeadNights.serverState.playersNotifiedAboutGracePeriod.add(serverPlayer.getUUID());
         UndeadNights.serverState.setDirty();
+    }
+
+    // statistics: horde mobs killed, deaths of players in a horde night, boss horde mobs
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onLivingDeath(LivingDeathEvent event) {
+        if (!event.getEntity().level().isClientSide()) {
+            HordeStatistics.onLivingDeath(event.getEntity());
+        }
     }
 
     // the thrown TNT and the explosion of a burning Demolition Zombie only destroy blocks (and set fire) when

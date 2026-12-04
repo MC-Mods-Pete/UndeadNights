@@ -14,6 +14,7 @@ import net.petemc.undeadnights.command.SpawnHordeCommand;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.stats.HordeStatistics;
 import net.petemc.undeadnights.util.CaveSpawnSearchTask;
 import net.petemc.undeadnights.util.RandomExtention;
 import net.petemc.undeadnights.util.SpawnLocationFinder;
@@ -21,7 +22,9 @@ import net.petemc.undeadnights.util.SpawnProcess;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public class HordeSpawner {
@@ -183,6 +186,7 @@ public class HordeSpawner {
                 pendingAutomaticHordes.forEach(playerUuid -> {
                     UndeadNights.serverState.entitiesWithPendingHorde.remove(playerUuid);
                     UndeadNights.serverState.entitiesWithPendingWave.remove(playerUuid);
+                    HordeStatistics.waveDropped(playerUuid);
                     pendingCaveSearches.remove(playerUuid);
                 });
                 UndeadNights.serverState.setDirty();
@@ -199,8 +203,17 @@ public class HordeSpawner {
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Processing pending horde spawn for player {}.", serverPlayer.getName().getString());
                         }
+                        // for the statistics: the mobs of the boss horde
+                        Set<UUID> mobsBeforeBossHorde = UndeadNights.serverState.isBossHordeFor(playerUUID)
+                                ? new HashSet<>(UndeadNights.serverState.spawnedHordeMobs) : null;
                         SpawnHordeResult result = spawnHorde(level, serverPlayer, randomSource);
                         if ((result == SpawnHordeResult.FAILED) || (result == SpawnHordeResult.DONE)) {
+                            Set<UUID> bossHordeMobs = null;
+                            if (mobsBeforeBossHorde != null) {
+                                bossHordeMobs = new HashSet<>(UndeadNights.serverState.spawnedHordeMobs);
+                                bossHordeMobs.removeAll(mobsBeforeBossHorde);
+                            }
+                            HordeStatistics.hordeProcessed(serverPlayer, result == SpawnHordeResult.DONE, bossHordeMobs);
                             if (result == SpawnHordeResult.DONE) {
                                 if (MainConfig.getPrintDebugMessages()) {
                                     UndeadNights.LOGGER.info("Spawning horde for player {} succeeded.", serverPlayer.getName().getString());
@@ -286,6 +299,7 @@ public class HordeSpawner {
                         UndeadNights.serverState.setBossHordePlayer(player.getUUID());
                         UndeadNights.serverState.entitiesWithPendingHorde.add(player.getUUID());
                         UndeadNights.serverState.entitiesWithPendingWave.add(player.getUUID());
+                        HordeStatistics.waveRequested(player.getUUID());
                         UndeadNights.serverState.entitiesWithReceivedHorde.remove(player.getUUID());
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Boss Horde Wave is spawning, NormalizedTimeOfDay: {}, BossHordeTime: {}", normalizedTimeOfDay, bossHordeTime);
@@ -443,6 +457,7 @@ public class HordeSpawner {
                 } else {
                     UndeadNights.serverState.setIsNaturalSpawningOk(true);
                     UndeadNights.serverState.setHordeNight(true);
+                    HordeStatistics.hordeNightStarted();
                     UndeadNights.serverState.setSpawnZombies(true);
                     UndeadNights.serverState.setFirstWaveHasSpawned(false);
                     if (MainConfig.getSendHordeNightMessages()) {
@@ -485,6 +500,7 @@ public class HordeSpawner {
                     }
                     UndeadNights.serverState.entitiesWithPendingHorde.add(player.getUUID());
                     UndeadNights.serverState.entitiesWithPendingWave.add(player.getUUID());
+                    HordeStatistics.waveRequested(player.getUUID());
                     UndeadNights.serverState.entitiesWithReceivedHorde.remove(player.getUUID());
                     UndeadNights.serverState.setFirstWaveHasSpawned(true);
                     //bossHordeSpawned = true;
@@ -532,6 +548,7 @@ public class HordeSpawner {
                     UndeadNights.serverState.entitiesWithPendingWave.clear();
                     UndeadNights.serverState.setDirty();
                 }
+                HordeStatistics.hordeNightEnded(level);
                 UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
                 if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight() != 0) {
                     UndeadNights.serverState.setHordesCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight() + 1);

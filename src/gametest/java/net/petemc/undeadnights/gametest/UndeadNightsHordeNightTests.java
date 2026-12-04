@@ -53,12 +53,12 @@ public class UndeadNightsHordeNightTests {
      * Difficulty config for the horde night tests: horde nights always (chance 100), one wave per night, no boss horde,
      * no random hordes, every horde one husk. {@code nights} changes the horde night settings of the first level.
      */
-    private static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights) {
+    static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights) {
         return nightEnv(level, nights, h -> {});
     }
 
     /** Like {@link #nightEnv(ServerLevel, Consumer)}, {@code hordes} changes the horde settings of the first level. */
-    private static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights, Consumer<JsonObject> hordesSettings) {
+    static TestEnv nightEnv(ServerLevel level, Consumer<JsonObject> nights, Consumer<JsonObject> hordesSettings) {
         JsonObject difficulty = TestEnv.defaultDifficulty();
         JsonObject first = TestEnv.level(difficulty, 0);
         JsonObject hordeNights = first.getAsJsonObject("difficultySettingsHordeNights");
@@ -86,7 +86,7 @@ public class UndeadNightsHordeNightTests {
      * A fresh world state as after the first server start: the server start sets the wave counter from
      * maxHordesPerHordeNight. The last day before the horde night is about to end.
      */
-    private static StateSaverAndLoader stateBeforeTheHordeNight(TestEnv env) {
+    static StateSaverAndLoader stateBeforeTheHordeNight(TestEnv env) {
         env.restartServer(new StateSaverAndLoader());
         StateSaverAndLoader state = UndeadNights.serverState;
         state.setDaysCounter(1);
@@ -94,7 +94,7 @@ public class UndeadNightsHordeNightTests {
         return state;
     }
 
-    private static List<ServerPlayer> players(GameTestHelper helper, int count) {
+    static List<ServerPlayer> players(GameTestHelper helper, int count) {
         List<ServerPlayer> players = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             players.add(testPlayer(helper, CENTRE - count + 2 * i, CENTRE, new GameProfile(UUID.randomUUID(), "test-player-" + i)));
@@ -108,7 +108,7 @@ public class UndeadNightsHordeNightTests {
      * started (the wave counter of the state goes down by one per wave). Spawned horde mobs are removed after each tick
      * if {@code clearMobs} is set, as if the players killed them right away.
      */
-    private static List<Long> run(ServerLevel level, StateSaverAndLoader state, long from, long to, boolean clearMobs) {
+    static List<Long> run(ServerLevel level, StateSaverAndLoader state, long from, long to, boolean clearMobs) {
         List<Long> waves = new ArrayList<>();
         for (long t = from; t <= to; t++) {
             int before = state.getHordesCounter();
@@ -119,18 +119,18 @@ public class UndeadNightsHordeNightTests {
         return waves;
     }
 
-    private static void cleanUp(ServerLevel level, long time, StateSaverAndLoader state, List<ServerPlayer> players) {
+    static void cleanUp(ServerLevel level, long time, StateSaverAndLoader state, List<ServerPlayer> players) {
         level.setDayTime(time);
         if (state != null) discardHordeMobs(level, state);
         players.forEach(UndeadNightsGameTests::removePlayer);
     }
 
     /** Runs a test body that uses a TestEnv and turns the checked exception of close() into a test failure. */
-    private interface Body {
+    interface Body {
         void run() throws Exception;
     }
 
-    private static void runTest(GameTestHelper helper, Body body) {
+    static void runTest(GameTestHelper helper, Body body) {
         try {
             body.run();
         } catch (GameTestAssertException | IllegalStateException e) {

@@ -12,6 +12,7 @@ import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.petemc.undeadnights.stats.ModStats;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
@@ -62,6 +63,7 @@ public class UndeadNights {
 		ModEffects.register(modEventBus);
 		ModPotions.register(modEventBus);
 		ModCreativeModeTabs.register(modEventBus);
+		ModStats.register(modEventBus);
 
 		// Register the commonSetup method for loading the mod
 		modEventBus.addListener(this::commonSetup);
@@ -79,6 +81,7 @@ public class UndeadNights {
 		LOGGER.info("Initializing the {} Mod (common setup)", MOD_NAME);
 		event.enqueueWork(() -> {
 			ModEntities.initModEntities();
+			ModStats.createStats();
 			PotionBrewing.addMix(Potions.AWKWARD, ModItems.SLIMY_ROTTEN_FLESH.get(), ModPotions.LURE_HORDE_POTION.get());
             PotionBrewing.addMix(ModPotions.LURE_HORDE_POTION.get(), ModItems.SLIMY_ROTTEN_FLESH.get(), ModPotions.STRONG_LURE_HORDE_POTION.get());
 		});

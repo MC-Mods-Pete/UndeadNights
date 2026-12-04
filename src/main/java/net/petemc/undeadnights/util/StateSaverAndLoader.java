@@ -7,7 +7,9 @@ import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.MainConfig;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 public class StateSaverAndLoader extends SavedData {
@@ -54,6 +56,12 @@ public class StateSaverAndLoader extends SavedData {
     public HashSet<UUID> entitiesWithPendingHorde = new HashSet<UUID>();
     public HashSet<UUID> entitiesWithPendingWave = new HashSet<UUID>();
     public HashSet<UUID> entitiesWithReceivedHorde = new HashSet<UUID>();
+    // statistics (see HordeStatistics)
+    public HashSet<UUID> pendingWavesForStatistics = new HashSet<UUID>();
+    public HashSet<UUID> playersWithOpenWave = new HashSet<UUID>();
+    public HashSet<UUID> playersDiedInHordeNight = new HashSet<UUID>();
+    public HashMap<UUID, HashSet<UUID>> bossHordeMobs = new HashMap<UUID, HashSet<UUID>>();
+    public HashMap<UUID, Integer> bossHordesDefeatedOffline = new HashMap<UUID, Integer>();
 
 
     // Setter and Getter functions
@@ -398,6 +406,19 @@ public class StateSaverAndLoader extends SavedData {
             state.entitiesWithReceivedHorde.add(hordeMobUUID);
         });
 
+        state.pendingWavesForStatistics.addAll(loadUUIDs(tag.getCompound("pendingWavesForStatistics")));
+        state.playersWithOpenWave.addAll(loadUUIDs(tag.getCompound("playersWithOpenWave")));
+        state.playersDiedInHordeNight.addAll(loadUUIDs(tag.getCompound("playersDiedInHordeNight")));
+        CompoundTag bossHordeMobsTag = tag.getCompound("bossHordeMobs");
+        bossHordeMobsTag.getAllKeys().forEach(key -> {
+            HashSet<UUID> mobs = loadUUIDs(bossHordeMobsTag.getCompound(key));
+            if (!mobs.isEmpty()) {
+                state.bossHordeMobs.put(UUID.fromString(key), mobs);
+            }
+        });
+        CompoundTag defeatedOfflineTag = tag.getCompound("bossHordesDefeatedOffline");
+        defeatedOfflineTag.getAllKeys().forEach(key -> state.bossHordesDefeatedOffline.put(UUID.fromString(key), defeatedOfflineTag.getInt(key)));
+
         state.setDirty();
         return state;
     }
@@ -476,6 +497,28 @@ public class StateSaverAndLoader extends SavedData {
         });
         tag.put("entitiesWithReceivedHorde", receivedHordeUUIDs);
 
+        tag.put("pendingWavesForStatistics", saveUUIDs(pendingWavesForStatistics));
+        tag.put("playersWithOpenWave", saveUUIDs(playersWithOpenWave));
+        tag.put("playersDiedInHordeNight", saveUUIDs(playersDiedInHordeNight));
+        CompoundTag bossHordeMobsTag = new CompoundTag();
+        bossHordeMobs.forEach((player, mobs) -> bossHordeMobsTag.put(player.toString(), saveUUIDs(mobs)));
+        tag.put("bossHordeMobs", bossHordeMobsTag);
+        CompoundTag defeatedOfflineTag = new CompoundTag();
+        bossHordesDefeatedOffline.forEach((player, count) -> defeatedOfflineTag.putInt(player.toString(), count));
+        tag.put("bossHordesDefeatedOffline", defeatedOfflineTag);
+
+        return tag;
+    }
+
+    private static HashSet<UUID> loadUUIDs(CompoundTag tag) {
+        HashSet<UUID> uuids = new HashSet<UUID>();
+        tag.getAllKeys().forEach(key -> uuids.add(tag.getUUID(key)));
+        return uuids;
+    }
+
+    private static CompoundTag saveUUIDs(Set<UUID> uuids) {
+        CompoundTag tag = new CompoundTag();
+        uuids.forEach(uuid -> tag.putUUID(uuid.toString(), uuid));
         return tag;
     }
 }
