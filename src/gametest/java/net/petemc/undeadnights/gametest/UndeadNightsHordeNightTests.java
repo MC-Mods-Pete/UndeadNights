@@ -530,4 +530,60 @@ public class UndeadNightsHordeNightTests {
             }
         });
     }
+
+    // ================================================================ dimensions
+
+    /**
+     * Hordes only for living players in the horde dimensions (for now the Overworld): a player in the End and a dead
+     * player get no horde night message and no wave. A pending horde (lure, command) waits until the player is back in
+     * the Overworld.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void playersInOtherDimensionsGetNoHordes(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel end = level.getServer().getLevel(net.minecraft.world.level.Level.END);
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        runTest(helper, () -> {
+            check(end != null, "test setup: the server has no End");
+            try (TestEnv env = nightEnv(level, n -> {})) {
+                StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                stateRef[0] = state;
+                players.addAll(players(helper, 3));
+                ServerPlayer inOverworld = players.get(0);
+                ServerPlayer inEnd = players.get(1);
+                ServerPlayer dead = players.get(2);
+                dead.kill();
+                check(!dead.isAlive(), "test setup: player did not die");
+                chatKeys(inOverworld);
+                chatKeys(dead);
+                double x = inEnd.getX(), y = inEnd.getY(), z = inEnd.getZ();
+                inEnd.teleportTo(end, 100.5, 49, 0.5, 0, 0);
+                check(inEnd.level() == end, "test setup: player not in the End");
+                chatKeys(inEnd);
+
+                run(level, state, 12000, 12600, true);
+                List<String> overworldKeys = chatKeys(inOverworld);
+                List<String> endKeys = chatKeys(inEnd);
+                check(overworldKeys.contains(KEY_HORDE_NIGHT) && overworldKeys.contains(KEY_HORDE_SPAWNED), "player in the Overworld: " + overworldKeys);
+                check(!endKeys.contains(KEY_HORDE_NIGHT) && !endKeys.contains(KEY_HORDE_SPAWNED), "player in the End got horde messages: " + endKeys);
+                check(!state.entitiesWithPendingHorde.contains(inEnd.getUUID()), "player in the End got a wave");
+                List<String> deadKeys = chatKeys(dead);
+                check(!deadKeys.contains(KEY_HORDE_NIGHT) && !deadKeys.contains(KEY_HORDE_SPAWNED), "dead player got horde messages: " + deadKeys);
+
+                state.entitiesWithPendingHorde.add(inEnd.getUUID()); // what a lure effect does
+                tickAt(level, 12601);
+                check(state.entitiesWithPendingHorde.contains(inEnd.getUUID()) && !chatKeys(inEnd).contains(KEY_HORDE_SPAWNED),
+                        "pending horde of the player in the End was processed");
+
+                inEnd.teleportTo(level, x, y, z, 0, 0);
+                tickAt(level, 12602);
+                check(!state.entitiesWithPendingHorde.contains(inEnd.getUUID()) && chatKeys(inEnd).contains(KEY_HORDE_SPAWNED),
+                        "pending horde not spawned after the player came back to the Overworld");
+            } finally {
+                cleanUp(level, time, stateRef[0], players);
+            }
+        });
+    }
 }

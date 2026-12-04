@@ -83,6 +83,11 @@ public class CaveSpawnSearchTask {
     private double  bestPartialDistLeft  = Double.MAX_VALUE;
     private static final double PARTIAL_ACCEPT_THRESHOLD = 0.7;
 
+    /** The level the search runs in. */
+    public Level getLevel() {
+        return level;
+    }
+
     public CaveSpawnSearchTask(Level level, ServerPlayer player, int distance, boolean allowEndInWater) {
         this.level = level;
         this.player = player;
