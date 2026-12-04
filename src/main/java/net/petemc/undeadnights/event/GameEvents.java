@@ -18,12 +18,14 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -45,6 +47,7 @@ import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.item.ModItems;
 import net.petemc.undeadnights.potion.ModPotions;
+import net.petemc.undeadnights.stats.HordeStatistics;
 import net.petemc.undeadnights.util.MobGriefing;
 import net.petemc.undeadnights.util.ModTags;
 
@@ -60,6 +63,7 @@ public class GameEvents {
                     if (UndeadNights.serverState.hordeMobsToRemove.contains(event.getEntity().getUUID())) {
                         UndeadNights.serverState.hordeMobsToRemove.remove(event.getEntity().getUUID());
                         UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                        HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
                         event.getEntity().remove(Entity.RemovalReason.DISCARDED);
                         event.setCanceled(true);
                         if (MainConfig.getPrintDebugMessages()) {
@@ -108,6 +112,9 @@ public class GameEvents {
                         if ((event.getEntity().getRemovalReason() == Entity.RemovalReason.KILLED) || (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED)) {
                             UndeadNights.globalSpawnCounter--;
                             UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                            if (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED) {
+                                HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
+                            }
                             if (MainConfig.getPrintDebugMessages()) {
                                 if (event.getEntity().getRemovalReason() != null) {
                                     UndeadNights.LOGGER.info("UNLOAD GlobalSpawnCount: {} {} {}", UndeadNights.globalSpawnCounter, event.getEntity().getRemovalReason().name(), event.getEntity().getUUID());
@@ -230,6 +237,7 @@ public class GameEvents {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || (UndeadNights.serverState == null) || !MainConfig.getUndeadNightsEnabled()) {
             return;
         }
+        HordeStatistics.onPlayerLoggedIn(serverPlayer);
         // tell operators (and the singleplayer owner) on every login that a config file is broken
         if (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile())) {
             if (HordeConfig.getReadingConfigFailed()) {
@@ -253,6 +261,14 @@ public class GameEvents {
         }
         UndeadNights.serverState.playersNotifiedAboutGracePeriod.add(serverPlayer.getUUID());
         UndeadNights.serverState.setDirty();
+    }
+
+    // statistics: horde mobs killed, deaths of players in a horde night, boss horde mobs
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onLivingDeath(LivingDeathEvent event) {
+        if (!event.getEntity().level().isClientSide()) {
+            HordeStatistics.onLivingDeath(event.getEntity());
+        }
     }
 
     // the thrown TNT and the explosion of a burning Demolition Zombie only destroy blocks (and set fire) when
