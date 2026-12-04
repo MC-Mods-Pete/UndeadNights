@@ -147,11 +147,6 @@ public class UndeadNightsServerConfigTests {
         return list.toString();
     }
 
-    /** True if the player got the horde has spawned message (with or without the direction) since the last call. */
-    private static boolean hordeMessage(ServerPlayer player) {
-        return chatKeys(player).stream().anyMatch(k -> k.startsWith("message.undeadnights.horde_spawned"));
-    }
-
     private static AutoCloseable distance() {
         AutoCloseable min = TestConfig.override("distanceMin", DISTANCE_MIN);
         AutoCloseable max = TestConfig.override("distanceMax", DISTANCE_MAX);
@@ -259,10 +254,10 @@ public class UndeadNightsServerConfigTests {
                 try (AutoCloseable cap = TestConfig.override("hordeMobsSpawnCap", UndeadNights.globalSpawnCounter + 2)) {
                     List<Mob> mobs = spawnSurfaceHorde(level, state, player);
                     check(mobs.size() == 2, "horde of 5 with room for 2 under the cap: " + mobs.size() + " mobs");
-                    check(hordeMessage(player), "no horde message for the part of the horde");
+                    check(chatKeys(player).contains("message.undeadnights.horde_spawned"), "no horde message for the part of the horde");
                     mobs = spawnSurfaceHorde(level, state, player);
                     check(mobs.isEmpty(), "horde with the cap reached: " + mobs.size() + " mobs");
-                    check(!hordeMessage(player), "horde message without a horde");
+                    check(!chatKeys(player).contains("message.undeadnights.horde_spawned"), "horde message without a horde");
                     String output = text(runAsConsole(level, "undeadnights spawn_horde"));
                     check(output.contains("cap") || !state.entitiesWithPendingHorde.contains(player.getUUID()), "spawn_horde with the cap reached: " + output);
                     check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "spawn_horde requested a horde with the cap reached");
@@ -291,7 +286,7 @@ public class UndeadNightsServerConfigTests {
                         for (Object packet : packets(player)) {
                             if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket p
                                     && p.content().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
-                                    && t.getKey().startsWith("message.undeadnights.horde_spawned")) chat = true;
+                                    && t.getKey().equals("message.undeadnights.horde_spawned")) chat = true;
                             if (packet instanceof ClientboundSoundPacket p && p.getSound().value() == UndeadNightsSounds.HORDE_SCREAM.get()) scream = true;
                         }
                         check(chat == option, "hordeSpawnedMessageAndSound " + option + ": message " + chat);
@@ -580,8 +575,8 @@ public class UndeadNightsServerConfigTests {
 
     /**
      * The horde has spawned message tells the direction of the horde: water everywhere except a piece of the ring at
-     * the spawn distance in one direction, so the horde can only spawn there. hordeSpawnedMessageShowsDirection false:
-     * the message without the direction.
+     * the spawn distance in one direction, so the horde can only spawn there. hordeSpawnedMessageShowsDirection false
+     * (default): the message without the direction.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void hordeSpawnedMessageShowsTheDirection(GameTestHelper helper) {
@@ -592,6 +587,7 @@ public class UndeadNightsServerConfigTests {
                 try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
                      AutoCloseable distance = distance();
                      AutoCloseable water = TestConfig.override("hordeWavesCanSpawnInWater", false);
+                     AutoCloseable showDirection = TestConfig.override("hordeSpawnedMessageShowsDirection", true);
                      TestFloor floor = TestFloor.above(helper).water(2)) {
                     for (int x = -TestFloor.HALF; x <= TestFloor.HALF; x++) {
                         for (int z = -TestFloor.HALF; z <= TestFloor.HALF; z++) {

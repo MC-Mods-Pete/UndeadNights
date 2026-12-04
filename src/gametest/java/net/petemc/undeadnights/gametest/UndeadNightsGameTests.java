@@ -890,8 +890,8 @@ public class UndeadNightsGameTests {
 
     // ================================================================ boss horde (PR #8)
 
-    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned_direction";
-    private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned_direction";
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
+    private static final String KEY_BOSS_HORDE_SPAWNED = "message.undeadnights.boss_horde_spawned";
 
     /** Difficulty config with the boss horde enabled (boss horde 2 = strays, normal horde 1 = husks). */
     private static TestEnv bossHordeEnv(ServerLevel level) {
@@ -978,14 +978,18 @@ public class UndeadNightsGameTests {
         helper.succeed();
     }
 
-    /** The server is restarted after the boss wave was triggered but before it spawned: the boss horde still comes. */
+    /**
+     * The server is restarted after the boss wave was triggered but before it spawned: the boss horde still comes.
+     * With hordeSpawnedMessageShowsDirection the boss horde message tells the direction too.
+     */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void bossHordeStillSpawnsAfterRestartInTheBossWindow(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         long time = level.getDayTime();
         ServerPlayer player = null;
         StateSaverAndLoader restarted = null;
-        try (TestEnv env = bossHordeEnv(level)) {
+        try (TestEnv env = bossHordeEnv(level);
+             AutoCloseable showDirection = TestConfig.override("hordeSpawnedMessageShowsDirection", true)) {
             StateSaverAndLoader state = env.freshState();
             player = testPlayer(helper, CENTRE, CENTRE);
             chatKeys(player);
@@ -1001,7 +1005,12 @@ public class UndeadNightsGameTests {
             tickAt(level, 21501);
             List<String> horde = hordeOf(level, restarted, before, player);
             check(!horde.isEmpty() && horde.stream().allMatch("minecraft:stray"::equals), "no boss horde after the restart: " + horde);
-            check(chatKeys(player).contains(KEY_BOSS_HORDE_SPAWNED), "no boss horde message after the restart");
+            List<String> keys = chatKeys(player);
+            check(keys.contains(KEY_BOSS_HORDE_SPAWNED + "_direction"), "no boss horde message with the direction after the restart: " + keys);
+        } catch (GameTestAssertException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         } finally {
             level.setDayTime(time);
             if (restarted != null) discardHordeMobs(level, restarted);

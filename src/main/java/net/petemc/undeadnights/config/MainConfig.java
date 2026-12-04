@@ -146,8 +146,8 @@ public class MainConfig
 
     private static final ForgeConfigSpec.BooleanValue HORDE_SPAWNED_MESSAGE_SHOWS_DIRECTION = BUILDER_SERVER
             .comment("Only used if hordeSpawnedMessageAndSound is true.")
-            .comment("If true, the horde has spawned message tells the direction of the horde (north, north-east, ...) | default: true")
-            .define("hordeSpawnedMessageShowsDirection", true);
+            .comment("If true, the horde has spawned message tells the direction of the horde (north, north-east, ...) | default: false")
+            .define("hordeSpawnedMessageShowsDirection", false);
 
     private static final ForgeConfigSpec.IntValue DISTANCE_MIN = BUILDER_SERVER
             .comment("Minimum distance a horde will spawn away from the player | default: 70")
@@ -267,7 +267,7 @@ public class MainConfig
     private static boolean restartCountdownWhenHordeNightChanceFails = true;
     private static boolean sendHordeNightsCountdownMessage = false;
     private static boolean hordeSpawnedMessageAndSound = true;
-    private static boolean hordeSpawnedMessageShowsDirection = true;
+    private static boolean hordeSpawnedMessageShowsDirection = false;
     private static int distanceMin = 70;
     private static int distanceMax = 75;
     private static int hordeMobsSpawnCap = 100;
