@@ -478,4 +478,56 @@ public class UndeadNightsHordeNightTests {
             }
         });
     }
+
+    // ================================================================ horde night messages
+
+    /**
+     * sendHordeNightMessages false: no message at the start of the horde night and none when it is over (normal and
+     * all day long horde night). The horde night itself and the horde spawned message are not affected.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void hordeNightMessagesCanBeTurnedOff(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        List<ServerPlayer> players = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        runTest(helper, () -> {
+            try (AutoCloseable option = TestConfig.override("sendHordeNightMessages", false)) {
+                try (TestEnv env = nightEnv(level, n -> {})) {
+                    StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                    stateRef[0] = state;
+                    players.addAll(players(helper, 1));
+                    ServerPlayer player = players.get(0);
+                    List<Long> waves = run(level, state, 12000, 12600, true);
+                    check(state.getHordeNight() && !waves.isEmpty(), "no horde night: horde night " + state.getHordeNight() + ", waves " + waves);
+                    List<String> keys = chatKeys(player);
+                    check(!keys.contains(KEY_HORDE_NIGHT), "horde night message with sendHordeNightMessages false: " + keys);
+                    check(keys.contains(KEY_HORDE_SPAWNED), "no horde spawned message with sendHordeNightMessages false: " + keys);
+                    run(level, state, 22400, 22600, true);
+                    check(!state.getHordeNight(), "horde night not over in the morning");
+                    keys = chatKeys(player);
+                    check(!keys.contains(KEY_HORDE_NIGHT_OVER), "horde night over message with sendHordeNightMessages false: " + keys);
+                } finally {
+                    cleanUp(level, time, stateRef[0], players);
+                    players.clear();
+                    stateRef[0] = null;
+                }
+                try (TestEnv env = nightEnv(level, n -> n.addProperty("allDayLongHordeNights", true))) {
+                    StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                    stateRef[0] = state;
+                    players.addAll(players(helper, 1));
+                    ServerPlayer player = players.get(0);
+                    run(level, state, 12000, 12600, true);
+                    check(state.getHordeNight(), "no all day long horde night");
+                    run(level, state, DAY + 10990, DAY + 11010, true);
+                    check(!state.getHordeNight(), "all day long horde night not over at 11000");
+                    List<String> keys = chatKeys(player);
+                    check(!keys.contains(KEY_HORDE_NIGHT) && !keys.contains(KEY_HORDE_TIME_OVER) && !keys.contains(KEY_HORDE_NIGHT_OVER),
+                            "horde night messages of the all day long horde night with sendHordeNightMessages false: " + keys);
+                } finally {
+                    cleanUp(level, time, stateRef[0], players);
+                }
+            }
+        });
+    }
 }
