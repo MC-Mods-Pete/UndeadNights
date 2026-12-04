@@ -195,15 +195,19 @@ public class UndeadNightsBlockBreakingTests {
         return level.getEntitiesOfClass(PrimedTnt.class, around.getBoundingBox().inflate(3));
     }
 
-    /** Spawns one horde mob of the config entry on the floor, as a horde does, and returns it. */
+    /**
+     * Spawns one horde mob of the config entry on the floor, as a horde does, and returns it. The mob is searched in the
+     * area, not with level.getEntity: it may land in a neighbouring chunk without loaded entities.
+     */
     private static Mob hordeMob(ServerLevel level, StateSaverAndLoader state, ServerPlayer player, TestFloor floor, String mobId, String extra) {
         Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
         HordeConfig.MobSpawnData data = new HordeConfig.MobSpawnData(mobId, 100, 1, 1, 0.0, extra, "");
-        SpawnProcess.spawnHordeMob(level, new RandomExtention(), floor.at(0, 0, -3), player, data);
-        for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob) return mob;
-        }
-        throw new GameTestAssertException(mobId + " with " + extra + " did not spawn");
+        BlockPos pos = floor.at(0, 0, -3);
+        SpawnProcess.spawnHordeMob(level, new RandomExtention(), pos, player, data);
+        List<Mob> mobs = level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(10),
+                mob -> state.spawnedHordeMobs.contains(mob.getUUID()) && !before.contains(mob.getUUID()));
+        if (mobs.size() == 1) return mobs.get(0);
+        throw new GameTestAssertException(mobId + " with " + extra + " did not spawn: " + mobs.size() + " new horde mobs");
     }
 
     // ================================================================ block breaking: option, goals
