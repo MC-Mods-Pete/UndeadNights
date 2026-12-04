@@ -43,6 +43,7 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.tickAt;
 public class UndeadNightsHordeNightTests {
     private static final long DAY = 24000L;
     private static final String KEY_HORDE_NIGHT = "message.undeadnights.horde_night";
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
     private static final String KEY_HORDE_NIGHT_OVER = "message.undeadnights.horde_night_over";
     private static final String KEY_HORDE_TIME_OVER = "message.undeadnights.horde_time_over";
     private static final String KEY_NIGHTS_REMAINING = "message.undeadnights.nights_remaining";
@@ -326,10 +327,13 @@ public class UndeadNightsHordeNightTests {
                         Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
                         tickAt(level, 12542);
                         tickAt(level, 12543); // the pending hordes spawn in the next tick
-                        long withHorde = players.stream().filter(p -> !hordeOf(level, state, before, p).isEmpty()).count();
+                        // the horde message tells which players got a horde: a mob of the horde in a chunk whose
+                        // entities are not loaded yet is not found by level.getEntity in the same tick
+                        long withHorde = players.stream().filter(p -> chatKeys(p).contains(KEY_HORDE_SPAWNED)).count();
+                        long mobs = state.spawnedHordeMobs.stream().filter(uuid -> !before.contains(uuid)).count();
                         long expected = numberOfPlayers == 0 ? players.size() : numberOfPlayers;
-                        check(withHorde == expected, "numberOfPlayersToGetHordePerHordeEvent " + numberOfPlayers + ": "
-                                + withHorde + " of " + players.size() + " players got a horde, expected " + expected);
+                        check(withHorde == expected && mobs == expected, "numberOfPlayersToGetHordePerHordeEvent " + numberOfPlayers + ": "
+                                + withHorde + " of " + players.size() + " players got a horde with " + mobs + " mobs, expected " + expected);
                         discardHordeMobs(level, state);
                     }
                 }
