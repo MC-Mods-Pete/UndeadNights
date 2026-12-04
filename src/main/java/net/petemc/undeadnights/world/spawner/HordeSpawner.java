@@ -445,8 +445,10 @@ public class HordeSpawner {
                     UndeadNights.serverState.setHordeNight(true);
                     UndeadNights.serverState.setSpawnZombies(true);
                     UndeadNights.serverState.setFirstWaveHasSpawned(false);
-                    for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
-                        player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night").withStyle(ChatFormatting.RED));
+                    if (MainConfig.getSendHordeNightMessages()) {
+                        for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                            player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night").withStyle(ChatFormatting.RED));
+                        }
                     }
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("The coming night is a Horde Night, HordeNight: {}", UndeadNights.serverState.getHordeNight());
@@ -511,11 +513,13 @@ public class HordeSpawner {
                 // the pending-horde processing earlier in the same tick gets wiped,
                 // causing a new task (and a new chat message) to be created next tick.
                 pendingCaveSearches.clear();
-                for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
-                    if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getAllDayLongHordeNights()) {
-                        player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night_over"));
-                    } else {
-                        player.sendSystemMessage(Component.translatable("message.undeadnights.horde_time_over"));
+                if (MainConfig.getSendHordeNightMessages()) {
+                    for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
+                        if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getAllDayLongHordeNights()) {
+                            player.sendSystemMessage(Component.translatable("message.undeadnights.horde_night_over"));
+                        } else {
+                            player.sendSystemMessage(Component.translatable("message.undeadnights.horde_time_over"));
+                        }
                     }
                 }
                 // drop the pending waves of all players, also of players that are offline, dead or in another
