@@ -159,6 +159,11 @@ public class GameEvents {
 
         final int HORDE_CLIMB_CHECK_INTERVAL = 2;
 
+        if (entity instanceof Zombie zombie && !zombie.level().isClientSide()
+                && (zombie.tickCount + zombie.getId()) % BreakBlockGoal.DRIPSTONE_CHECK_INTERVAL == 0) {
+            BreakBlockGoal.smashPointedDripstone(zombie);
+        }
+
         if (entity.getType().is(ModTags.EntityTypes.HORDE_MOBS)) {
             if (entity instanceof BlockBreakingZombie blockBreakingZombie) {
                 if (blockBreakingZombie.isBreakingBlock()) {
