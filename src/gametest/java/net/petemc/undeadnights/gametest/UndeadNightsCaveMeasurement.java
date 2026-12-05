@@ -20,7 +20,6 @@ import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.util.CaveDetection;
 import net.petemc.undeadnights.util.CaveSpawnSearchTask;
-import net.petemc.undeadnights.util.GroundPathNavigationLegacy;
 import net.petemc.undeadnights.util.SpawnLocationFinder;
 
 import java.util.ArrayList;

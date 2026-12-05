@@ -17,6 +17,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.util.CaveSpawnSearchTask;
+import net.petemc.undeadnights.util.SpawnLocationFinder;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
 
 import java.util.ArrayList;
@@ -509,7 +510,7 @@ public class UndeadNightsCaveTests {
 
     /**
      * A spawn position needs a block to stand on: above a hole in the floor of the cave (only air below) neither the
-     * search of the cave column nor the position search for the single mobs finds one.
+     * spawn spot check of the cave search nor the position search for the single mobs finds one.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void caveSpawnPositionNeedsGroundBelow(GameTestHelper helper) {
@@ -518,24 +519,12 @@ public class UndeadNightsCaveTests {
             try (Cave cave = cave(helper).ring(Corridor.CONNECTED).pit(RING_INNER + 2, 0)) {
                 BlockPos ground = cave.centre.offset(RING_INNER + 2, 0, 2);
                 BlockPos hole = cave.centre.offset(RING_INNER + 2, 0, 0);
-                check(ground.equals(bestCaveY(level, ground)), "test setup: position on the floor not found, got " + bestCaveY(level, ground));
-                check(bestCaveY(level, hole) == null, "column with a hole in the floor: " + bestCaveY(level, hole));
-                BlockPos mobPos = net.petemc.undeadnights.util.SpawnLocationFinder.findSpawnablePosition(level, hole, 0, 0);
+                check(SpawnLocationFinder.isCaveSpawnSpot(level, ground, false), "test setup: position on the floor is no spawn spot");
+                check(!SpawnLocationFinder.isCaveSpawnSpot(level, hole, false), "spawn spot above a hole in the floor");
+                BlockPos mobPos = SpawnLocationFinder.findSpawnablePosition(level, hole, 0, 0);
                 check(mobPos == null, "mob position above the hole: " + mobPos);
             }
         });
-    }
-
-    /** SpawnLocationFinder.findBestCaveY (package-private), the walkable position of a column the search uses. */
-    private static BlockPos bestCaveY(ServerLevel level, BlockPos pos) {
-        try {
-            java.lang.reflect.Method m = net.petemc.undeadnights.util.SpawnLocationFinder.class.getDeclaredMethod("findBestCaveY",
-                    net.minecraft.world.level.Level.class, int.class, int.class, int.class, int.class, boolean.class);
-            m.setAccessible(true);
-            return (BlockPos) m.invoke(null, level, pos.getX(), pos.getY(), pos.getZ(), 12, false);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /**

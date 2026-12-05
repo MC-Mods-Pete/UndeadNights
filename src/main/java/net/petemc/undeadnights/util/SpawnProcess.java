@@ -168,7 +168,7 @@ public class SpawnProcess {
             // ── Pre-computed cave position (from CaveSpawnSearchTask) ─────────────
             if (caveOverridePos != null) {
                 possibleSpawnLocation = caveOverridePos;
-                // Light check (findBestCaveY already filters by light, but double-check here
+                // Light check (the search already filters by light, but double-check here
                 // in case the block-light check is enabled and the spot changed).
                 if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
                     if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, possibleSpawnLocation)) {
@@ -208,27 +208,13 @@ public class SpawnProcess {
                 // use the above calculated x and z to find a possible spawn location
                 possibleSpawnLocation = player.blockPosition().offset((int) x, 0, (int) z);
 
-                // cave spawning check (fallback for cases where CaveSpawnSearchTask was not used)
+                // cave hordes only come from the cave search (HordeSpawner, CaveSpawnSearchTask), this way has no
+                // position for them
                 if (playerInCave) {
-                    possibleSpawnLocation = SpawnLocationFinder.findEndPositionUsingMinecraftPathfinding(level, player, MainConfig.getCaveSpawnDistance(), MainConfig.getHordeWavesCanSpawnInWater());
-                    if (possibleSpawnLocation == null) {
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Cave horde spawn location calculation for player {} failed, trying again.", player.getName().getString());
-                        }
-                        d = 0;
-                        continue;
-                    }
-                    if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-                        if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, possibleSpawnLocation)) {
-                            d = 0;
-                            continue;
-                        }
-                    }
                     if (MainConfig.getPrintDebugMessages()) {
-                        player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location calculated.").withStyle(ChatFormatting.DARK_AQUA));
-                        UndeadNights.LOGGER.info("Cave horde spawn location calculation for player {} is done, result: {}", player.getName().getString(), possibleSpawnLocation);
+                        UndeadNights.LOGGER.info("Horde for player {} in a cave without a cave position from the search, no horde.", player.getName().getString());
                     }
-                    foundHordeSpawnLocation = true;
+                    return HordeSpawner.SpawnHordeResult.FAILED;
                 } else {
                     // use the heightmap to find the surface level at the possible spawn location
                     possibleSpawnLocation = new BlockPos(possibleSpawnLocation.getX(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, possibleSpawnLocation.getX(), possibleSpawnLocation.getZ()) - 1, possibleSpawnLocation.getZ());
