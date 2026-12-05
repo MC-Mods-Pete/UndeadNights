@@ -175,12 +175,13 @@ public class SpawnProcess {
                     if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, possibleSpawnLocation)) {
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Cave horde pos {} is not dark enough for player {}.", possibleSpawnLocation, player.getName().getString());
+                            player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location is not dark enough, no cave horde.").withStyle(ChatFormatting.DARK_AQUA));
                         }
                         return HordeSpawner.SpawnHordeResult.FAILED;
                     }
                 }
                 if (MainConfig.getPrintDebugMessages()) {
-                    player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location calculated.").withStyle(ChatFormatting.DARK_AQUA));
+                    // the chat message with the distance comes from HordeSpawner
                     UndeadNights.LOGGER.info("Cave horde spawn for player {} at pre-found pos {}.", player.getName().getString(), possibleSpawnLocation);
                 }
                 foundHordeSpawnLocation = true;

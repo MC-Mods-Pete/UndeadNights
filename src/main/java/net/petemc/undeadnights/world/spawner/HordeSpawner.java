@@ -85,6 +85,8 @@ public class HordeSpawner {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Cave horde position found for player {} in {} ticks ({} nodes): {}",
                                 player.getName().getString(), task.getTicksDone(), task.getNodesVisited(), cavePos);
+                        player.sendSystemMessage(Component.literal(caveSearchFoundMessage(player, task.getTicksDone(), cavePos, task.getMobPositions()))
+                                .withStyle(ChatFormatting.DARK_AQUA));
                     }
                     return SpawnProcess.spawnHordeWithKnownCavePos(level, player, randomSource, cavePos, task.getMobPositions());
                 }
@@ -93,6 +95,8 @@ public class HordeSpawner {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Cave horde search failed for player {} after {} ticks ({} nodes).",
                                 player.getName().getString(), task.getTicksDone(), task.getNodesVisited());
+                        player.sendSystemMessage(Component.literal("[DEBUG] Cave horde search failed after " + task.getTicksDone()
+                                + (task.getTicksDone() == 1 ? " tick" : " ticks") + ", no cave horde.").withStyle(ChatFormatting.DARK_AQUA));
                     }
                     return SpawnHordeResult.FAILED;
                 }
@@ -107,6 +111,33 @@ public class HordeSpawner {
         return SpawnProcess.synchronousHordeSpawner(level, player, randomSource);
     }
 
+
+    /**
+     * Debug chat message for a found cave position: ticks of the search and how far the horde spawns, horizontal
+     * distance from the player now (like caveSpawnDistance), for the cave position and the range of the mob positions.
+     */
+    static String caveSearchFoundMessage(ServerPlayer player, int ticks, BlockPos cavePos, List<BlockPos> mobPositions) {
+        StringBuilder message = new StringBuilder("[DEBUG] Cave horde spawn location found after ").append(ticks)
+                .append(ticks == 1 ? " tick, " : " ticks, ").append(Math.round(horizontalDistance(player, cavePos))).append(" blocks away");
+        if (!mobPositions.isEmpty()) {
+            double min = Double.MAX_VALUE;
+            double max = 0;
+            for (BlockPos pos : mobPositions) {
+                double distance = horizontalDistance(player, pos);
+                min = Math.min(min, distance);
+                max = Math.max(max, distance);
+            }
+            message.append(" (mobs ").append(Math.round(min)).append(" to ").append(Math.round(max)).append(" blocks)");
+        }
+        return message.append('.').toString();
+    }
+
+    /** Horizontal distance from the player to the middle of the block. */
+    static double horizontalDistance(ServerPlayer player, BlockPos pos) {
+        double dx = pos.getX() + 0.5 - player.getX();
+        double dz = pos.getZ() + 0.5 - player.getZ();
+        return Math.sqrt(dx * dx + dz * dz);
+    }
 
     /**
      * Daily check of the day-based dynamic scaling, once per world day (1-based), independent of the automatic
