@@ -28,11 +28,15 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.DripstoneThickness;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityMobGriefingEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -46,6 +50,7 @@ import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.entity.ai.goal.TntIgniteAndThrowGoal;
+import net.petemc.undeadnights.event.ForgeEvents;
 import net.petemc.undeadnights.util.RandomExtention;
 import net.petemc.undeadnights.util.SpawnProcess;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
@@ -74,7 +79,8 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.text;
  * <p>
  * Most tests run the goals of a zombie directly, tick by tick, on a stone floor above the test ({@link TestFloor}):
  * the zombie stands at {@link #ZOMBIE} and looks south (+z), the blocks it may break are right in front of it. One
- * test lets a horde zombie break through a wall with its own AI over several ticks (own batch).
+ * test lets a horde zombie break through a wall with its own AI over several ticks (own batch). Zombies with the block
+ * breaking goal also smash pointed dripstone next to them at once ({@link BreakBlockGoal#smashPointedDripstone}).
  */
 @GameTestHolder(UndeadNights.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -818,6 +824,179 @@ public class UndeadNightsBlockBreakingTests {
             } finally {
                 griefingDeniedFor = null;
                 mobGriefing(level, griefing);
+            }
+        });
+    }
+
+    // ================================================================ pointed dripstone
+
+    private static BlockState pointedDripstone(Direction direction, DripstoneThickness thickness) {
+        return Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                .setValue(PointedDripstoneBlock.TIP_DIRECTION, direction)
+                .setValue(PointedDripstoneBlock.THICKNESS, thickness);
+    }
+
+    /**
+     * Dripstone around the zombie at {@link #ZOMBIE}: a stalagmite of two blocks right in front of it (feet and head
+     * height) and one of one block beside it, both to be smashed; a stalactite above the stalagmite (hanging from a
+     * block of stone at height 3, the zombie does not reach up there) and a stalagmite three blocks away, both to stay.
+     */
+    private static final class Dripstone {
+        final List<BlockPos> near;
+        final List<BlockPos> far;
+        private final TestFloor floor;
+
+        Dripstone(TestFloor floor) {
+            this.floor = floor;
+            floor.set(0, 0, ZOMBIE_Z + 1, pointedDripstone(Direction.UP, DripstoneThickness.FRUSTUM));
+            floor.set(0, 1, ZOMBIE_Z + 1, pointedDripstone(Direction.UP, DripstoneThickness.TIP));
+            floor.set(1, 0, ZOMBIE_Z, pointedDripstone(Direction.UP, DripstoneThickness.TIP));
+            floor.set(0, 3, ZOMBIE_Z + 1, Blocks.STONE.defaultBlockState());
+            floor.set(0, 2, ZOMBIE_Z + 1, pointedDripstone(Direction.DOWN, DripstoneThickness.TIP));
+            floor.set(0, 0, ZOMBIE_Z + 3, pointedDripstone(Direction.UP, DripstoneThickness.TIP));
+            near = List.of(floor.at(0, 0, ZOMBIE_Z + 1), floor.at(0, 1, ZOMBIE_Z + 1), floor.at(1, 0, ZOMBIE_Z));
+            far = List.of(floor.at(0, 2, ZOMBIE_Z + 1), floor.at(0, 0, ZOMBIE_Z + 3));
+        }
+
+        boolean nearSmashed() {
+            return near.stream().allMatch(pos -> floor.level.getBlockState(pos).isAir());
+        }
+
+        boolean nearIntact() {
+            return near.stream().allMatch(pos -> floor.level.getBlockState(pos).is(Blocks.POINTED_DRIPSTONE));
+        }
+
+        boolean farIntact() {
+            return far.stream().allMatch(pos -> floor.level.getBlockState(pos).is(Blocks.POINTED_DRIPSTONE));
+        }
+
+        int droppedItems() {
+            return floor.level.getEntitiesOfClass(ItemEntity.class, new AABB(near.get(0)).inflate(4),
+                    item -> item.getItem().is(Items.POINTED_DRIPSTONE)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+        }
+
+        void remove() {
+            for (BlockPos pos : List.of(floor.at(0, 0, ZOMBIE_Z + 1), floor.at(0, 1, ZOMBIE_Z + 1), floor.at(1, 0, ZOMBIE_Z),
+                    floor.at(0, 3, ZOMBIE_Z + 1), floor.at(0, 2, ZOMBIE_Z + 1), floor.at(0, 0, ZOMBIE_Z + 3))) {
+                floor.level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            for (ItemEntity item : floor.level.getEntitiesOfClass(ItemEntity.class, new AABB(near.get(0)).inflate(4))) item.discard();
+        }
+    }
+
+    /**
+     * Horde and Elite Zombies and vanilla zombies of a horde (all with the block breaking goal) smash pointed dripstone
+     * at their feet and head height next to them at once, also with tier 1 (dripstone needs tier 2 for the goal), and
+     * it drops. Not the stalactite above them, not dripstone farther away. Zombies without the goal (Demolition Zombie,
+     * vanilla zombie outside a horde) do not.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void zombiesSmashPointedDripstoneNextToThem(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                StateSaverAndLoader state = env.freshState();
+                blockBreaking(true, 1);
+                List<Zombie> smashing = new ArrayList<>();
+                smashing.add(zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE));
+                smashing.add(zombie(floor, ModEntities.ELITE_ZOMBIE.get(), ZOMBIE));
+                smashing.add((Zombie) hordeMob(level, state, player, floor, "minecraft:husk", "none"));
+                for (Zombie zombie : smashing) {
+                    BlockPos pos = floor.at(ZOMBIE.getX(), ZOMBIE.getY(), ZOMBIE.getZ());
+                    zombie.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
+                    zombie.setTarget(player);
+                    Dripstone dripstone = new Dripstone(floor);
+                    BreakBlockGoal.smashPointedDripstone(zombie);
+                    check(dripstone.nearSmashed(), zombie.getType() + " did not smash the pointed dripstone next to it");
+                    check(dripstone.farIntact(), zombie.getType() + " smashed the stalactite above it or dripstone farther away");
+                    check(dripstone.droppedItems() >= 3, zombie.getType() + ": " + dripstone.droppedItems() + " pointed dripstone dropped, expected 3");
+                    dripstone.remove();
+                    zombie.discard();
+                }
+                for (EntityType<? extends Zombie> type : List.of(ModEntities.DEMOLITION_ZOMBIE.get(), EntityType.ZOMBIE)) {
+                    Zombie zombie = zombie(floor, type, ZOMBIE);
+                    zombie.setTarget(player);
+                    Dripstone dripstone = new Dripstone(floor);
+                    BreakBlockGoal.smashPointedDripstone(zombie);
+                    check(dripstone.nearIntact(), type + " (no block breaking goal) smashed pointed dripstone");
+                    dripstone.remove();
+                    zombie.discard();
+                }
+            }
+        });
+    }
+
+    /**
+     * Smashing pointed dripstone follows the rules of the block breaking: only with block breaking enabled (difficulty
+     * level or command), with a target, and if mobGriefing allows it (or hordeMobsIgnoreMobGriefing is set).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void smashingPointedDripstoneFollowsTheBlockBreakingRules(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        boolean griefing = level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                Dripstone dripstone = new Dripstone(floor);
+
+                blockBreaking(false, 4);
+                BreakBlockGoal.smashPointedDripstone(zombie);
+                check(dripstone.nearIntact(), "pointed dripstone smashed with block breaking disabled");
+
+                blockBreaking(true, 4);
+                zombie.setTarget(null);
+                BreakBlockGoal.smashPointedDripstone(zombie);
+                check(dripstone.nearIntact(), "pointed dripstone smashed without a target");
+                zombie.setTarget(player);
+
+                mobGriefing(level, false);
+                BreakBlockGoal.smashPointedDripstone(zombie);
+                check(dripstone.nearIntact(), "pointed dripstone smashed with mobGriefing false");
+                try (AutoCloseable ignore = TestConfig.override("hordeMobsIgnoreMobGriefing", true)) {
+                    BreakBlockGoal.smashPointedDripstone(zombie);
+                    check(dripstone.nearSmashed(), "pointed dripstone not smashed with mobGriefing false and hordeMobsIgnoreMobGriefing");
+                }
+                dripstone.remove();
+
+                mobGriefing(level, true);
+                dripstone = new Dripstone(floor);
+                BreakBlockGoal.smashPointedDripstone(zombie);
+                check(dripstone.nearSmashed(), "pointed dripstone not smashed with mobGriefing true");
+                dripstone.remove();
+            } finally {
+                mobGriefing(level, griefing);
+            }
+        });
+    }
+
+    /** The check runs in the entity tick of every zombie, every 4 ticks (ForgeEvents.onEntityTick). */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void pointedDripstoneCheckRunsInTheEntityTick(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (TestEnv env = new TestEnv(level.getServer());
+                 TestFloor floor = TestFloor.above(helper)) {
+                ServerPlayer player = playerAt(helper, floor, players, 0, 0, 0);
+                blockBreaking(true, 4);
+                Zombie zombie = zombie(floor, ModEntities.HORDE_ZOMBIE.get(), ZOMBIE);
+                zombie.setTarget(player);
+                Dripstone dripstone = new Dripstone(floor);
+                int interval = BreakBlockGoal.DRIPSTONE_CHECK_INTERVAL;
+                zombie.tickCount = interval - zombie.getId() % interval + 1; // (tickCount + id) % interval == 1
+                ForgeEvents.onEntityTick(new LivingEvent.LivingTickEvent(zombie));
+                check(dripstone.nearIntact(), "pointed dripstone smashed in a tick without the check");
+                zombie.tickCount += interval - 1;
+                ForgeEvents.onEntityTick(new LivingEvent.LivingTickEvent(zombie));
+                check(dripstone.nearSmashed(), "pointed dripstone not smashed in the entity tick");
+                dripstone.remove();
             }
         });
     }

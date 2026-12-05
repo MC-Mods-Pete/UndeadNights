@@ -155,6 +155,11 @@ public class ForgeEvents {
             return;
         }
 
+        if (entity instanceof Zombie zombie && !zombie.level().isClientSide()
+                && (zombie.tickCount + zombie.getId()) % BreakBlockGoal.DRIPSTONE_CHECK_INTERVAL == 0) {
+            BreakBlockGoal.smashPointedDripstone(zombie);
+        }
+
         if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(entity.getType()).is(ModTags.EntityTypes.HORDE_MOBS)) {
             if ((entity.tickCount + entity.getId()) % HORDE_CLIMB_CHECK_INTERVAL != 0) {
                 return;
