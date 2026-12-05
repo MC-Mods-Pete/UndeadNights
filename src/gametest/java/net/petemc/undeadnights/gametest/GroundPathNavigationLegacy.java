@@ -1,4 +1,4 @@
-package net.petemc.undeadnights.util;
+package net.petemc.undeadnights.gametest;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -13,8 +13,9 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.pathfinder.*;
 import net.minecraft.world.phys.Vec3;
 
-// Legacy ground path navigation that adjusts for air/solid blocks when creating paths
-// only used in specific cases (e.g. cave spawning) to maintain old behavior
+// Legacy ground path navigation that adjusts for air/solid blocks when creating paths.
+// The old cave spawn search used it to check the path from a spawn position to the player. Since the flood search
+// (CaveSpawnSearchTask) only UndeadNightsCaveMeasurement uses it, to compare the results with a vanilla path.
 
 public class GroundPathNavigationLegacy extends  PathNavigation {
     private boolean avoidSun;
