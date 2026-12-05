@@ -55,15 +55,8 @@ public class HordeSpawner {
         // Player movement during the search (≤ 10 blocks in ~0.5 s) does not matter:
         // • The spawn-position ring is centred on the player's position at task creation.
         // • After spawning, the zombie calls setTarget(player) and navigates dynamically.
-        boolean playerInCave = false;
-
         invalidHordeMobEntry = false;
-
-        if (MainConfig.getHordeWavesCanSpawnInCaves()) {
-            if (player instanceof UndeadNightsExtendedPlayer ext) {
-                playerInCave = ext.undeadnights_isInCave();
-            }
-        }
+        boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
 
         if (playerInCave) {
             UUID uuid = player.getUUID();

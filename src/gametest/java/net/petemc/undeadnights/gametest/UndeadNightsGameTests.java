@@ -1190,7 +1190,7 @@ public class UndeadNightsGameTests {
     }
 
     /** Runs the action in the first tick in which the condition is true. */
-    private static void runWhen(GameTestHelper helper, java.util.function.BooleanSupplier condition, Runnable action) {
+    static void runWhen(GameTestHelper helper, java.util.function.BooleanSupplier condition, Runnable action) {
         helper.runAfterDelay(1, () -> {
             if (condition.getAsBoolean()) action.run();
             else runWhen(helper, condition, action);

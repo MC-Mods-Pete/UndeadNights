@@ -1,0 +1,297 @@
+package net.petemc.undeadnights.gametest;
+
+import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
+import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.util.StateSaverAndLoader;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.CENTRE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.SYNC;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatKeys;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatMessages;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordesConfig;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.removePlayer;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runAsConsole;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runWhen;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
+
+/**
+ * Hordes in other dimensions (option hordeDimensions): spawn search in the End (only on ground, never over the void)
+ * and in the Nether (always the cave search, the heightmap ends on the roof there), lure effects and spawn_horde in
+ * dimensions without hordes. The areas in the other dimension are force loaded first; each test waits until they tick
+ * entities and then runs in a single tick.
+ */
+@GameTestHolder(UndeadNights.MOD_ID)
+@PrefixGameTestTemplate(false)
+public class UndeadNightsDimensionTests {
+    private static final String KEY_HORDE_SPAWNED = "message.undeadnights.horde_spawned";
+    private static final String HUSKS = hordesConfig(1, new String[]{"minecraft:husk", "3", "3"});
+    private static final int DISTANCE_MIN = 6;
+    private static final int DISTANCE_MAX = 7;
+
+    /** Runs a test body that uses a TestEnv and turns the checked exception of close() into a test failure. */
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    /**
+     * Force loads the chunks around {@code centre} (radius in blocks) in the level, waits until they tick entities,
+     * then runs the body in one tick and unloads the chunks again.
+     */
+    private static void inLoadedArea(GameTestHelper helper, ServerLevel level, BlockPos centre, int radius, Body body) {
+        List<ChunkPos> forced = new ArrayList<>();
+        for (int x = (centre.getX() - radius) >> 4; x <= (centre.getX() + radius) >> 4; x++) {
+            for (int z = (centre.getZ() - radius) >> 4; z <= (centre.getZ() + radius) >> 4; z++) {
+                ChunkPos chunk = new ChunkPos(x, z);
+                if (!level.getForcedChunks().contains(chunk.toLong())) {
+                    level.setChunkForced(x, z, true);
+                    forced.add(chunk);
+                }
+            }
+        }
+        runWhen(helper, () -> forced.stream().allMatch(c -> level.isPositionEntityTicking(c.getMiddleBlockPosition(centre.getY()))), () -> {
+            try {
+                body.run();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            } finally {
+                forced.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            }
+            helper.succeed();
+        });
+    }
+
+    private static ServerLevel dimension(GameTestHelper helper, ResourceKey<Level> key) {
+        ServerLevel level = helper.getLevel().getServer().getLevel(key);
+        check(level != null, "test setup: the server has no " + key.location());
+        return level;
+    }
+
+    private static void fill(ServerLevel level, BlockPos from, BlockPos to, BlockState state) {
+        for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
+            level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /** A test player moved to the position in the level. */
+    private static ServerPlayer playerAt(GameTestHelper helper, ServerLevel level, BlockPos feet, List<ServerPlayer> players) {
+        ServerPlayer player = testPlayer(helper, CENTRE, CENTRE, new GameProfile(UUID.randomUUID(), "test-player-" + players.size()));
+        players.add(player);
+        player.teleportTo(level, feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
+        check(player.level() == level, "test setup: player not in " + level.dimension().location());
+        chatKeys(player);
+        return player;
+    }
+
+    /** Lets the spawner process the pending horde of the player (time of day stands still), at most {@code ticks} times. */
+    private static void processPendingHorde(StateSaverAndLoader state, ServerPlayer player, int ticks) {
+        state.setPrevNormalizedTimeOfDay(player.getServer().overworld().getDayTime() % 24000L);
+        state.entitiesWithPendingHorde.add(player.getUUID());
+        for (int i = 0; i < ticks && state.entitiesWithPendingHorde.contains(player.getUUID()); i++) {
+            UndeadNights.hordeSpawner.tick(player.getServer().overworld(), true);
+        }
+    }
+
+    private static List<Mob> newHordeMobs(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, AABB area) {
+        return level.getEntitiesOfClass(Mob.class, area, m -> state.spawnedHordeMobs.contains(m.getUUID()) && !before.contains(m.getUUID()));
+    }
+
+    /**
+     * End with hordeDimensions including it: a stone floor only on one side of the player, void on the other side.
+     * The horde spawns, and every mob stands on the floor, never over the void (no ground check: the heightmap is the
+     * bottom of the world there).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC, timeoutTicks = 400)
+    public static void hordeInTheEndSpawnsOnlyOnGround(GameTestHelper helper) {
+        ServerLevel end = dimension(helper, Level.END);
+        BlockPos centre = new BlockPos(500, 64, 0); // void between the main island and the outer islands
+        List<ServerPlayer> players = new ArrayList<>();
+        List<Entity> mobs = new ArrayList<>();
+        inLoadedArea(helper, end, centre, 16, () -> {
+            try (TestEnv env = new TestEnv(end.getServer()).hordes(HUSKS);
+                 AutoCloseable dimensions = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:the_end"));
+                 AutoCloseable min = TestConfig.override("distanceMin", DISTANCE_MIN);
+                 AutoCloseable max = TestConfig.override("distanceMax", DISTANCE_MAX)) {
+                fill(end, centre.offset(-16, -8, -16), centre.offset(16, 8, 16), Blocks.AIR.defaultBlockState());
+                fill(end, centre.offset(-12, -1, -12), centre.offset(12, -1, 0), Blocks.STONE.defaultBlockState());
+                ServerPlayer player = playerAt(helper, end, centre.offset(0, 0, -1), players);
+                StateSaverAndLoader state = env.freshState();
+                AABB area = new AABB(centre).inflate(20, 80, 20);
+                int hordes = 0;
+                for (int i = 0; i < 12; i++) {
+                    Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                    processPendingHorde(state, player, 1);
+                    List<Mob> spawned = newHordeMobs(end, state, before, area);
+                    mobs.addAll(spawned);
+                    if (!spawned.isEmpty()) hordes++;
+                    for (Mob mob : spawned) {
+                        check(mob.blockPosition().getY() == centre.getY() && end.getBlockState(mob.blockPosition().below()).is(Blocks.STONE),
+                                "horde mob in the End not on the floor: " + mob.blockPosition() + " (floor at y " + (centre.getY() - 1) + ", z <= 0)");
+                    }
+                    mobs.forEach(Entity::discard);
+                }
+                check(hordes >= 3, "only " + hordes + " of 12 hordes spawned in the End");
+                check(chatKeys(player).contains(KEY_HORDE_SPAWNED), "no horde spawned message in the End");
+            } finally {
+                mobs.forEach(Entity::discard);
+                fill(end, centre.offset(-12, -1, -12), centre.offset(12, -1, 0), Blocks.AIR.defaultBlockState());
+                players.forEach(UndeadNightsGameTests::removePlayer);
+            }
+        });
+    }
+
+    /**
+     * Nether with hordeDimensions including it: the player is in a closed room under the Nether roof, cave spawning
+     * is off and the player has no cave flag. The horde still uses the cave search (dimension with a ceiling) and
+     * spawns in the room, not on top of the Nether roof.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC, timeoutTicks = 400)
+    public static void hordeInTheNetherUsesTheCaveSearch(GameTestHelper helper) {
+        ServerLevel nether = dimension(helper, Level.NETHER);
+        BlockPos centre = new BlockPos(200, 70, 200);
+        int half = 14;
+        List<ServerPlayer> players = new ArrayList<>();
+        List<Entity> mobs = new ArrayList<>();
+        inLoadedArea(helper, nether, centre, half + 2, () -> {
+            try (TestEnv env = new TestEnv(nether.getServer()).hordes(HUSKS);
+                 AutoCloseable dimensions = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:the_nether"));
+                 AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", false);
+                 AutoCloseable distance = TestConfig.override("caveSpawnDistance", 8)) {
+                fill(nether, centre.offset(-half, -2, -half), centre.offset(half, 6, half), Blocks.STONE.defaultBlockState());
+                fill(nether, centre.offset(-half + 1, 0, -half + 1), centre.offset(half - 1, 2, half - 1), Blocks.AIR.defaultBlockState());
+                ServerPlayer player = playerAt(helper, nether, centre, players);
+                check(!((UndeadNightsExtendedPlayer) player).undeadnights_isInCave(), "test setup: player has the cave flag");
+                StateSaverAndLoader state = env.freshState();
+                Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                processPendingHorde(state, player, 45);
+                check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after the cave search");
+                List<Mob> spawned = newHordeMobs(nether, state, before, new AABB(centre).inflate(30, 128, 30));
+                mobs.addAll(spawned);
+                check(spawned.size() == 3, "horde in the Nether: " + spawned.size() + " mobs at " + spawned.stream().map(Entity::blockPosition).toList());
+                for (Mob mob : spawned) {
+                    BlockPos pos = mob.blockPosition();
+                    check(Math.abs(pos.getX() - centre.getX()) < half && Math.abs(pos.getZ() - centre.getZ()) < half
+                                    && pos.getY() >= centre.getY() && pos.getY() <= centre.getY() + 2,
+                            "horde mob in the Nether not in the room: " + pos);
+                }
+                check(chatKeys(player).contains(KEY_HORDE_SPAWNED), "no horde spawned message in the Nether");
+            } finally {
+                mobs.forEach(Entity::discard);
+                fill(nether, centre.offset(-half, -2, -half), centre.offset(half, 6, half), Blocks.NETHERRACK.defaultBlockState());
+                players.forEach(UndeadNightsGameTests::removePlayer);
+            }
+        });
+    }
+
+    /**
+     * Lure effects only request a horde in a horde dimension: in the Nether (not in hordeDimensions) neither the Lure
+     * Horde nor the Strong Lure Horde effect does, with the Nether in hordeDimensions both do.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void lureEffectsSpawnNoHordeInDimensionsWithoutHordes(GameTestHelper helper) {
+        ServerLevel nether = dimension(helper, Level.NETHER);
+        List<ServerPlayer> players = new ArrayList<>();
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        JsonObject lure = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsLureEffect");
+        lure.addProperty("enableLureHordeEffect", true);
+        lure.addProperty("lureHordeEffectSpawnsHorde", true);
+        lure.addProperty("chanceForLureEffectToSpawnHorde", 1.0);
+        lure.addProperty("strongLureHordeEffectSpawnsHorde", true);
+        try (TestEnv env = new TestEnv(nether.getServer()).difficulty(difficulty)) {
+            StateSaverAndLoader state = env.freshState();
+            ServerPlayer player = playerAt(helper, nether, new BlockPos(0, 140, 0), players);
+            for (boolean netherHasHordes : new boolean[]{false, true}) {
+                List<String> dimensions = netherHasHordes ? List.of("minecraft:overworld", "minecraft:the_nether") : List.of("minecraft:overworld");
+                try (AutoCloseable option = TestConfig.override("hordeDimensions", dimensions)) {
+                    for (var effect : List.of(ModEffects.LURE_HORDE.get(), ModEffects.STRONG_LURE_HORDE.get())) {
+                        state.entitiesWithPendingHorde.clear();
+                        state.entitiesWithReceivedHorde.clear();
+                        ((UndeadNightsExtendedPlayer) player).undeadnights_setHordeLureEffect(false);
+                        effect.applyEffectTick(player, 0);
+                        check(state.entitiesWithPendingHorde.contains(player.getUUID()) == netherHasHordes,
+                                effect.getDescriptionId() + " in the Nether, Nether in hordeDimensions " + netherHasHordes
+                                        + ": horde requested " + state.entitiesWithPendingHorde.contains(player.getUUID()));
+                    }
+                }
+            }
+            state.entitiesWithPendingHorde.clear();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            players.forEach(UndeadNightsGameTests::removePlayer);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * spawn_horde: a target outside the horde dimensions gets no horde and the command says why; without targets only
+     * the players in the horde dimensions get a horde.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void spawnHordeCommandOnlyInHordeDimensions(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel end = dimension(helper, Level.END);
+        List<ServerPlayer> players = new ArrayList<>();
+        try (TestEnv env = new TestEnv(level.getServer())) {
+            StateSaverAndLoader state = env.freshState();
+            ServerPlayer inEnd = playerAt(helper, end, new BlockPos(0, 120, 0), players);
+            ServerPlayer inOverworld = testPlayer(helper, CENTRE, CENTRE, new GameProfile(UUID.randomUUID(), "test-player-overworld"));
+            players.add(inOverworld);
+
+            List<Component> output = runAsConsole(level, "undeadnights spawn_horde " + inEnd.getGameProfile().getName());
+            check(output.stream().anyMatch(m -> m.getContents() instanceof TranslatableContents t && t.getKey().equals("message.undeadnights.command_spawn_horde_wrong_dimension")),
+                    "no message for the target in the End: " + output);
+            check(!state.entitiesWithPendingHorde.contains(inEnd.getUUID()), "horde requested for the player in the End");
+
+            runAsConsole(level, "undeadnights spawn_horde");
+            check(state.entitiesWithPendingHorde.contains(inOverworld.getUUID()) && !state.entitiesWithPendingHorde.contains(inEnd.getUUID()),
+                    "spawn_horde without targets: pending " + state.entitiesWithPendingHorde);
+
+            try (AutoCloseable option = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:the_end"))) {
+                runAsConsole(level, "undeadnights spawn_horde " + inEnd.getGameProfile().getName());
+                check(state.entitiesWithPendingHorde.contains(inEnd.getUUID()), "no horde requested for the player in the End with the End in hordeDimensions");
+            }
+            state.entitiesWithPendingHorde.clear();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            net.petemc.undeadnights.command.SpawnHordeCommand.clearAllPendingCommandHordes();
+            players.forEach(UndeadNightsGameTests::removePlayer);
+        }
+        helper.succeed();
+    }
+}

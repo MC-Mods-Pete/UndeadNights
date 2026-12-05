@@ -132,16 +132,13 @@ public class SpawnProcess {
                     }
                 }
 
-                boolean playerInCave = false;
-                if (player instanceof UndeadNightsExtendedPlayer undeadNightsExtendedPlayer) {
-                    playerInCave = undeadNightsExtendedPlayer.undeadnights_isInCave();
-                }
+                boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
 
                 // use the above calculated x and z to find a possible spawn location
                 possibleSpawnLocation = player.blockPosition().offset((int) x, 0, (int) z);
 
                 // cave spawning check (fallback for cases where CaveSpawnSearchTask was not used)
-                if (MainConfig.getHordeWavesCanSpawnInCaves() && playerInCave) {
+                if (playerInCave) {
                     possibleSpawnLocation = SpawnLocationFinder.findEndPositionUsingMinecraftPathfinding(level, player, MainConfig.getCaveSpawnDistance(), MainConfig.getHordeWavesCanSpawnInWater());
                     if (possibleSpawnLocation == null) {
                         if (MainConfig.getPrintDebugMessages()) {
@@ -423,12 +420,9 @@ public class SpawnProcess {
             nbtCompound.putString("id", "undeadnights:horde_zombie");
         }
 
-        boolean playerInCave = false;
-        if (player instanceof UndeadNightsExtendedPlayer undeadNightsExtendedPlayer) {
-            playerInCave = undeadNightsExtendedPlayer.undeadnights_isInCave();
-        }
+        boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
 
-        if (MainConfig.getHordeWavesCanSpawnInCaves() && playerInCave) {
+        if (playerInCave) {
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Player {} is in cave, attempting to spawn horde mob in cave.", player.getName().getString());
             }
@@ -575,7 +569,7 @@ public class SpawnProcess {
             }
             UndeadNights.serverState.spawnedHordeMobs.add(entity.getUUID());
             if (entity instanceof LivingEntity livingEntity) {
-                if (MainConfig.getHordeWavesCanSpawnInCaves()) {
+                if (MainConfig.getHordeWavesCanSpawnInCaves() || level.dimensionType().hasCeiling()) {
                     livingEntity.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 2 * 20, 1));
                     livingEntity.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 2 * 20, 1));
                 }

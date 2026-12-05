@@ -1,8 +1,14 @@
 package net.petemc.undeadnights.util;
 
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+
+import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.config.MainConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +19,19 @@ import java.util.List;
  */
 public class HordeDimensions {
 
-    /** True if hordes spawn in this dimension. For now only the Overworld. */
+    /** True if hordes spawn in this dimension (option hordeDimensions). */
     public static boolean isHordeDimension(Level level) {
-        return level.dimension() == Level.OVERWORLD;
+        return MainConfig.getHordeDimensions().contains(level.dimension().location().toString());
+    }
+
+    /** Logs a warning for every id in hordeDimensions that is no dimension of this server. */
+    public static void warnAboutUnknownDimensions(MinecraftServer server) {
+        for (String id : MainConfig.getHordeDimensions()) {
+            ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id));
+            if (server.getLevel(key) == null) {
+                UndeadNights.LOGGER.warn("hordeDimensions: there is no dimension {} on this server, it is ignored.", id);
+            }
+        }
     }
 
     /** The living players in the horde dimensions, in the order they joined the server. */
