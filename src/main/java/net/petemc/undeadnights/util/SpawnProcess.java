@@ -21,6 +21,8 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.level.Level;
+import net.petemc.undeadnights.config.difficulty.DifficultySettingsHordes;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.config.HordeConfig;
@@ -31,6 +33,7 @@ import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.sound.UndeadNightsSounds;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -67,6 +70,57 @@ public class SpawnProcess {
         double degrees = Math.toDegrees(Math.atan2(dx, -dz)); // 0 = north, 90 = east
         int sector = Math.floorMod((int) Math.floor((degrees + 22.5) / 45.0), 8);
         return COMPASS_DIRECTIONS[sector];
+    }
+
+    /**
+     * The hordes of listOfPossibleHordes for the dimension of the level: the ids whose horde has this "dimension" in
+     * the horde config (variant 2). If none of them fits, all of them (as before 2.4.0, e.g. a Nether without own
+     * hordes gets the hordes of the Overworld). Ids that are no horde only stay in the unfiltered list (they fall back
+     * to the default horde later as before).
+     */
+    public static List<Integer> hordesForDimension(List<Integer> possibleHordes, Level level) {
+        String dimension = level.dimension().location().toString();
+        List<HordeConfig.HordesData> hordes = HordeConfig.getHordes();
+        List<Integer> result = new ArrayList<>();
+        for (int id : possibleHordes) {
+            if ((id >= 1) && (id <= hordes.size()) && dimension.equals(normalizedDimension(hordes.get(id - 1).dimension()))) {
+                result.add(id);
+            }
+        }
+        return result.isEmpty() ? possibleHordes : result;
+    }
+
+    /**
+     * "the_nether" -> "minecraft:the_nether". A broken id stays as it is and fits no dimension (a missing field is
+     * already "minecraft:overworld" in the loaded config).
+     */
+    public static String normalizedDimension(String dimension) {
+        ResourceLocation location = ResourceLocation.tryParse(dimension);
+        return location == null ? dimension : location.toString();
+    }
+
+    /** Picks the (0-based) horde from listOfPossibleHordes for the dimension, sequential or random. */
+    public static int selectHordeFromList(Level level, RandomExtention randomSource) {
+        DifficultySettingsHordes settings = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes();
+        List<Integer> possibleHordes = hordesForDimension(settings.getListOfPossibleHordes(), level);
+        int hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
+        if (settings.getHordeSelectionMode().equalsIgnoreCase("sequential")) {
+            UndeadNights.serverState.setPossibleHordesIndex(UndeadNights.serverState.getPossibleHordesIndex() + 1);
+            if ((UndeadNights.serverState.getPossibleHordesIndex() < 0) || (UndeadNights.serverState.getPossibleHordesIndex() >= possibleHordes.size())) {
+                UndeadNights.serverState.setPossibleHordesIndex(0);
+            }
+            hordeIdToSpawn = possibleHordes.get(UndeadNights.serverState.getPossibleHordesIndex()) - 1;
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Horde selection mode: sequential, hordes for {}: {}, index {} = {} will be spawned", level.dimension().location(), possibleHordes, UndeadNights.serverState.getPossibleHordesIndex(), hordeIdToSpawn + 1);
+            }
+        } else if (settings.getHordeSelectionMode().equalsIgnoreCase("random")) {
+            int index = randomSource.nextIntBetweenInclusive(0, possibleHordes.size() - 1);
+            hordeIdToSpawn = possibleHordes.get(index) - 1;
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Horde selection mode: random, hordes for {}: {}, index {} = {} will be spawned", level.dimension().location(), possibleHordes, index, hordeIdToSpawn + 1);
+            }
+        }
+        return hordeIdToSpawn;
     }
 
     // spawn a horde for the given player at a suitable location
@@ -257,22 +311,7 @@ public class SpawnProcess {
                         hordeIdToSpawn = 0;
                     }
                 } else if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().isEmpty()) {
-                    if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSelectionMode().equalsIgnoreCase("sequential")) {
-                        UndeadNights.serverState.setPossibleHordesIndex(UndeadNights.serverState.getPossibleHordesIndex() + 1);
-                        if ((UndeadNights.serverState.getPossibleHordesIndex() < 0) || (UndeadNights.serverState.getPossibleHordesIndex() >= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size())) {
-                            UndeadNights.serverState.setPossibleHordesIndex(0);
-                        }
-                        hordeIdToSpawn = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(UndeadNights.serverState.getPossibleHordesIndex()) - 1;
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Horde selection mode: sequential, listOfPossibleHordes({}) = {} will be spawned", UndeadNights.serverState.getPossibleHordesIndex(), UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(UndeadNights.serverState.getPossibleHordesIndex()));
-                        }
-                    } else if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSelectionMode().equalsIgnoreCase("random")) {
-                        int index = randomSource.nextIntBetweenInclusive(0, (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size() - 1));
-                        hordeIdToSpawn = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(index) - 1;
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Horde selection mode: random, listOfPossibleHordes({}) = {} will be spawned", index, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(index));
-                        }
-                    }
+                    hordeIdToSpawn = selectHordeFromList(level, randomSource);
                 }
 
                 // horde ids in the configs are 1-based, an invalid id (e.g. 0 or larger than the number of hordes)

@@ -1,6 +1,8 @@
 package net.petemc.undeadnights.gametest;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -11,6 +13,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -23,6 +26,8 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.util.RandomExtention;
+import net.petemc.undeadnights.util.SpawnProcess;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
 
 import java.util.ArrayList;
@@ -38,6 +43,7 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatKeys;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatMessages;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordesConfig;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.ints;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.removePlayer;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runAsConsole;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runWhen;
@@ -177,17 +183,28 @@ public class UndeadNightsDimensionTests {
      */
     @GameTest(template = TEMPLATE, batch = SYNC, timeoutTicks = 400)
     public static void hordeInTheNetherUsesTheCaveSearch(GameTestHelper helper) {
+        netherRoomHorde(helper, HUSKS, null, spawned ->
+                check(spawned.size() == 3, "horde in the Nether: " + spawned.size() + " mobs at " + spawned.stream().map(Entity::blockPosition).toList()));
+    }
+
+    /** Spawns one horde for a player in a closed stone room under the Nether roof and checks the mobs are in it. */
+    private static void netherRoomHorde(GameTestHelper helper, String hordesJson, JsonObject difficulty, java.util.function.Consumer<List<Mob>> checks) {
         ServerLevel nether = dimension(helper, Level.NETHER);
         BlockPos centre = new BlockPos(200, 70, 200);
         int half = 14;
+        int shell = 5; // thick walls: a partial path from a natural cave next to a thin wall would count as found
+        BlockPos shellFrom = centre.offset(-half - shell, -shell, -half - shell);
+        BlockPos shellTo = centre.offset(half + shell, 2 + shell, half + shell);
         List<ServerPlayer> players = new ArrayList<>();
         List<Entity> mobs = new ArrayList<>();
-        inLoadedArea(helper, nether, centre, half + 2, () -> {
-            try (TestEnv env = new TestEnv(nether.getServer()).hordes(HUSKS);
+        inLoadedArea(helper, nether, centre, half + shell + 2, () -> {
+            TestEnv env = new TestEnv(nether.getServer()).hordes(hordesJson);
+            if (difficulty != null) env.difficulty(difficulty);
+            try (env;
                  AutoCloseable dimensions = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:the_nether"));
                  AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", false);
                  AutoCloseable distance = TestConfig.override("caveSpawnDistance", 8)) {
-                fill(nether, centre.offset(-half, -2, -half), centre.offset(half, 6, half), Blocks.STONE.defaultBlockState());
+                fill(nether, shellFrom, shellTo, Blocks.STONE.defaultBlockState());
                 fill(nether, centre.offset(-half + 1, 0, -half + 1), centre.offset(half - 1, 2, half - 1), Blocks.AIR.defaultBlockState());
                 ServerPlayer player = playerAt(helper, nether, centre, players);
                 check(!((UndeadNightsExtendedPlayer) player).undeadnights_isInCave(), "test setup: player has the cave flag");
@@ -197,7 +214,7 @@ public class UndeadNightsDimensionTests {
                 check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after the cave search");
                 List<Mob> spawned = newHordeMobs(nether, state, before, new AABB(centre).inflate(30, 128, 30));
                 mobs.addAll(spawned);
-                check(spawned.size() == 3, "horde in the Nether: " + spawned.size() + " mobs at " + spawned.stream().map(Entity::blockPosition).toList());
+                check(!spawned.isEmpty(), "no horde spawned in the Nether");
                 for (Mob mob : spawned) {
                     BlockPos pos = mob.blockPosition();
                     check(Math.abs(pos.getX() - centre.getX()) < half && Math.abs(pos.getZ() - centre.getZ()) < half
@@ -205,12 +222,88 @@ public class UndeadNightsDimensionTests {
                             "horde mob in the Nether not in the room: " + pos);
                 }
                 check(chatKeys(player).contains(KEY_HORDE_SPAWNED), "no horde spawned message in the Nether");
+                checks.accept(spawned);
             } finally {
                 mobs.forEach(Entity::discard);
-                fill(nether, centre.offset(-half, -2, -half), centre.offset(half, 6, half), Blocks.NETHERRACK.defaultBlockState());
+                fill(nether, shellFrom, shellTo, Blocks.NETHERRACK.defaultBlockState());
                 players.forEach(UndeadNightsGameTests::removePlayer);
             }
         });
+    }
+
+    /**
+     * Horde config variant 2 with a "dimension" per horde. Each horde is {@code {mobId, dimension}} (one mob, dimension
+     * null = no field, the loader defaults to the Overworld).
+     */
+    private static String hordesWithDimensions(String[]... hordes) {
+        String[][] mobs = new String[hordes.length][];
+        for (int i = 0; i < hordes.length; i++) mobs[i] = new String[]{hordes[i][0], "1", "1"};
+        JsonObject json = JsonParser.parseString(hordesConfig(1, mobs)).getAsJsonObject();
+        JsonArray array = json.getAsJsonArray("hordes");
+        for (int i = 0; i < hordes.length; i++) {
+            if (hordes[i][1] != null) array.get(i).getAsJsonObject().addProperty("dimension", hordes[i][1]);
+        }
+        return TestEnv.pretty(json);
+    }
+
+    private static JsonObject possibleHordes(String mode, int... ids) {
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        JsonObject hordes = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordes");
+        hordes.add("listOfPossibleHordes", ints(ids));
+        hordes.addProperty("hordeSelectionMode", mode);
+        return difficulty;
+    }
+
+    private static final String HORDES_PER_DIMENSION = hordesWithDimensions(
+            new String[]{"minecraft:husk", null},                        // 1: Overworld (no field)
+            new String[]{"minecraft:stray", "minecraft:the_nether"},     // 2: Nether
+            new String[]{"minecraft:zombie_villager", "the_nether"},     // 3: Nether, short id
+            new String[]{"minecraft:drowned", "minecraft:the_end"},      // 4: End, not in the list
+            new String[]{"minecraft:zombie", "minecraft:overworld"},     // 5: Overworld
+            new String[]{"minecraft:skeleton", "Bad Dimension!"});       // 6: broken id, fits no dimension
+
+    /**
+     * Horde selection per dimension (listOfPossibleHordes [1, 2, 3, 5, 6], horde 4 is an End horde outside the
+     * list, horde 6 has a broken dimension id): the Overworld only gets 1 (no field) and 5, the Nether only 2 and 3
+     * (also with the short id "the_nether"), the End has no horde in the list and falls back to the whole list. Sequential runs over the filtered list, random only
+     * picks from it.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void hordeSelectionFollowsTheDimensionOfTheHorde(GameTestHelper helper) {
+        ServerLevel overworld = helper.getLevel();
+        ServerLevel nether = dimension(helper, Level.NETHER);
+        ServerLevel end = dimension(helper, Level.END);
+        RandomExtention random = new RandomExtention();
+        for (String mode : List.of("sequential", "random")) {
+            try (TestEnv env = new TestEnv(overworld.getServer()).hordes(HORDES_PER_DIMENSION).difficulty(possibleHordes(mode, 1, 2, 3, 5, 6))) {
+                env.freshState();
+                for (Object[] expected : new Object[][]{{overworld, Set.of(1, 5)}, {nether, Set.of(2, 3)}, {end, Set.of(1, 2, 3, 5, 6)}}) {
+                    ServerLevel level = (ServerLevel) expected[0];
+                    @SuppressWarnings("unchecked") Set<Integer> ids = (Set<Integer>) expected[1];
+                    List<Integer> picked = new ArrayList<>();
+                    for (int i = 0; i < 40; i++) picked.add(SpawnProcess.selectHordeFromList(level, random) + 1);
+                    check(new HashSet<>(picked).equals(ids), mode + " in " + level.dimension().location() + ": picked " + new HashSet<>(picked) + ", expected " + ids);
+                    if (mode.equals("sequential")) {
+                        for (int i = 1; i < picked.size(); i++) {
+                            check(!picked.get(i).equals(picked.get(i - 1)), "sequential in " + level.dimension().location() + " picked " + picked.get(i) + " twice in a row: " + picked);
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        helper.succeed();
+    }
+
+    /** End to end: a player in the Nether gets a Nether horde of the list, not one of the Overworld. */
+    @GameTest(template = TEMPLATE, batch = SYNC, timeoutTicks = 400)
+    public static void netherPlayerGetsTheNetherHorde(GameTestHelper helper) {
+        String hordes = hordesWithDimensions(new String[]{"minecraft:husk", null}, new String[]{"minecraft:stray", "minecraft:the_nether"});
+        netherRoomHorde(helper, hordes, possibleHordes("random", 1, 2), spawned ->
+                check(spawned.stream().allMatch(m -> m.getType() == EntityType.STRAY), "horde in the Nether: " + spawned.stream().map(m -> m.getType().toShortString()).toList()));
     }
 
     /**
