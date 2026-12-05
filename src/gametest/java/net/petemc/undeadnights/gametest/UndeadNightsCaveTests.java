@@ -2,6 +2,7 @@ package net.petemc.undeadnights.gametest;
 
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatMessages;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.CENTRE;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.SYNC;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
@@ -562,6 +564,8 @@ public class UndeadNightsCaveTests {
      * Player in a cave with hordeWavesCanSpawnInCaves: the search runs over several ticks (time budget zero, also
      * while the time of day stands still), then the whole horde spawns in the cave, not on the surface. Every mob
      * stands on a position of the search (at least half the distance from the player), not somewhere around it.
+     * With printDebugMessages the player gets the search in the chat: started, then found with the distance of the
+     * horde, and the mobs stand within the distances of the message.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void caveHordeSpawnsInTheCaveAfterTheSearch(GameTestHelper helper) {
@@ -573,6 +577,7 @@ public class UndeadNightsCaveTests {
                  AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", true);
                  AutoCloseable distance = TestConfig.override("caveSpawnDistance", DISTANCE);
                  AutoCloseable budget = searchTimeBudget(0);
+                 AutoCloseable debug = TestConfig.override("printDebugMessages", true);
                  Cave cave = cave(helper).hollow(-7, -7, 7, 7)) {
                 try {
                     ServerPlayer player = playerIn(helper, cave, players);
@@ -580,6 +585,7 @@ public class UndeadNightsCaveTests {
                     StateSaverAndLoader state = pendingHorde(env, level, player);
                     stateRef[0] = state;
                     Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                    chatMessages(player);
                     tickSpawner(level);
                     check(UndeadNights.hordeSpawner.pendingCaveSearches.containsKey(player.getUUID()), "no cave search started");
                     check(state.entitiesWithPendingHorde.contains(player.getUUID()), "horde no longer pending while searching");
@@ -593,12 +599,29 @@ public class UndeadNightsCaveTests {
                     check(UndeadNights.hordeSpawner.pendingCaveSearches.isEmpty(), "cave search not removed");
                     List<String> horde = hordeOf(level, state, before, player);
                     check(horde.size() == 8, "horde in the cave: " + horde);
+                    List<String> debugMessages = new ArrayList<>();
+                    for (Component message : chatMessages(player)) {
+                        if (message.getString().matches("\\[DEBUG] (Finding cave|Cave) horde.*")) debugMessages.add(message.getString());
+                    }
+                    check(debugMessages.size() == 2 && debugMessages.get(0).startsWith("[DEBUG] Finding cave horde spawn location"),
+                            "debug messages of the cave search: " + debugMessages);
+                    java.util.regex.Matcher found = java.util.regex.Pattern.compile(
+                            "\\[DEBUG] Cave horde spawn location found after " + ticks + " ticks?, (\\d+) blocks away \\(mobs (\\d+) to (\\d+) blocks\\)\\.")
+                            .matcher(debugMessages.get(1));
+                    check(found.matches(), "debug message of the found position: " + debugMessages.get(1));
+                    int minMobs = Integer.parseInt(found.group(2));
+                    int maxMobs = Integer.parseInt(found.group(3));
+                    check(minMobs >= DISTANCE / 2 && minMobs <= maxMobs, "mob distances in the debug message: " + debugMessages.get(1));
                     for (UUID uuid : state.spawnedHordeMobs) {
                         if (before.contains(uuid)) continue;
                         Entity mob = UndeadNightsGameTests.entity(level, uuid);
                         check(mob != null && cave.inRoom(mob.blockPosition()), "horde mob not in the cave: " + (mob == null ? null : mob.blockPosition()));
                         double d = horizontalDistance(mob.blockPosition(), player.blockPosition());
                         check(d >= DISTANCE * 0.5, "horde mob at " + mob.blockPosition() + " only " + d + " blocks from the player, not on a position of the search");
+                        // the message measures to the middle of the mob position
+                        double fromPlayer = Math.sqrt(Math.pow(mob.getBlockX() + 0.5 - player.getX(), 2) + Math.pow(mob.getBlockZ() + 0.5 - player.getZ(), 2));
+                        check(fromPlayer >= minMobs - 0.5 && fromPlayer <= maxMobs + 0.5,
+                                "horde mob " + fromPlayer + " blocks away, not within the distances of the debug message: " + debugMessages.get(1));
                     }
                 } finally {
                     if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
@@ -640,7 +663,10 @@ public class UndeadNightsCaveTests {
         });
     }
 
-    /** A failed search ends the horde of the player like a failed surface spawn: no mobs, not pending any more. */
+    /**
+     * A failed search ends the horde of the player like a failed surface spawn: no mobs, not pending any more. With
+     * printDebugMessages the player gets the failed search in the chat.
+     */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void failedCaveSearchEndsTheHordeWithoutMobs(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -650,6 +676,7 @@ public class UndeadNightsCaveTests {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "3", "3"}));
                  AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", true);
                  AutoCloseable distance = TestConfig.override("caveSpawnDistance", DISTANCE);
+                 AutoCloseable debug = TestConfig.override("printDebugMessages", true);
                  Cave cave = cave(helper).ring(Corridor.NONE)) {
                 try {
                     ServerPlayer player = playerIn(helper, cave, players);
@@ -657,7 +684,15 @@ public class UndeadNightsCaveTests {
                     StateSaverAndLoader state = pendingHorde(env, level, player);
                     stateRef[0] = state;
                     Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                    chatMessages(player);
                     tickSpawner(level); // the cave of the player is searched in the first tick
+                    List<String> debugMessages = new ArrayList<>();
+                    for (Component message : chatMessages(player)) {
+                        if (message.getString().matches("\\[DEBUG] (Finding cave|Cave) horde.*")) debugMessages.add(message.getString());
+                    }
+                    check(debugMessages.size() == 2 && debugMessages.get(0).startsWith("[DEBUG] Finding cave horde spawn location")
+                            && debugMessages.get(1).equals("[DEBUG] Cave horde search failed after 1 tick, no cave horde."),
+                            "debug messages of the failed search: " + debugMessages);
                     check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after the failed search");
                     check(UndeadNights.hordeSpawner.pendingCaveSearches.isEmpty(), "failed cave search not removed");
                     check(hordeOf(level, state, before, player).isEmpty(), "mobs after a failed search: " + hordeOf(level, state, before, player));
