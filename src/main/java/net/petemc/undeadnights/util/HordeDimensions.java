@@ -26,12 +26,21 @@ public class HordeDimensions {
 
     /** Logs a warning for every id in hordeDimensions that is no dimension of this server. */
     public static void warnAboutUnknownDimensions(MinecraftServer server) {
+        for (String id : unknownDimensions(server)) {
+            UndeadNights.LOGGER.warn("hordeDimensions: there is no dimension {} on this server, it is ignored.", id);
+        }
+    }
+
+    /** The ids in hordeDimensions that are no dimension of this server (typo, dimension of a removed mod). */
+    public static List<String> unknownDimensions(MinecraftServer server) {
+        List<String> unknown = new ArrayList<>();
         for (String id : MainConfig.getHordeDimensions()) {
             ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id));
             if (server.getLevel(key) == null) {
-                UndeadNights.LOGGER.warn("hordeDimensions: there is no dimension {} on this server, it is ignored.", id);
+                unknown.add(id);
             }
         }
+        return unknown;
     }
 
     /** The living players in the horde dimensions, in the order they joined the server. */

@@ -42,6 +42,8 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatKeys;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.chatMessages;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hasKey;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.text;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordesConfig;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.ints;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.removePlayer;
@@ -348,9 +350,24 @@ public class UndeadNightsDimensionTests {
         helper.succeed();
     }
 
+    private static final String NO_PLAYER = "message.undeadnights.command_spawn_horde_no_player";
+    private static final String UNKNOWN_DIMENSION = "message.undeadnights.command_unknown_horde_dimension";
+
+    /** The players the command names as not in a dimension with hordes. */
+    private static List<String> namedInWrongDimension(List<Component> messages) {
+        List<String> names = new ArrayList<>();
+        for (Component message : messages) {
+            if (message.getContents() instanceof TranslatableContents t && t.getKey().equals("message.undeadnights.command_spawn_horde_wrong_dimension")) {
+                names.add(t.getArgs()[0] instanceof Component name ? name.getString() : String.valueOf(t.getArgs()[0]));
+            }
+        }
+        return names;
+    }
+
     /**
      * spawn_horde: a target outside the horde dimensions gets no horde and the command says why; without targets only
-     * the players in the horde dimensions get a horde.
+     * the players in the horde dimensions get a horde, the command names the others, and says so if nobody is in a
+     * horde dimension. Ids in hordeDimensions that are no dimension of the server are named by both variants.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void spawnHordeCommandOnlyInHordeDimensions(GameTestHelper helper) {
@@ -368,9 +385,36 @@ public class UndeadNightsDimensionTests {
                     "no message for the target in the End: " + output);
             check(!state.entitiesWithPendingHorde.contains(inEnd.getUUID()), "horde requested for the player in the End");
 
-            runAsConsole(level, "undeadnights spawn_horde");
+            check(!hasKey(output, UNKNOWN_DIMENSION), "unknown dimension named with a valid hordeDimensions: " + text(output));
+
+            output = runAsConsole(level, "undeadnights spawn_horde");
             check(state.entitiesWithPendingHorde.contains(inOverworld.getUUID()) && !state.entitiesWithPendingHorde.contains(inEnd.getUUID()),
                     "spawn_horde without targets: pending " + state.entitiesWithPendingHorde);
+            check(hasKey(output, "message.undeadnights.command_spawn_horde_all") && !hasKey(output, NO_PLAYER)
+                            && namedInWrongDimension(output).equals(List.of(inEnd.getGameProfile().getName())),
+                    "spawn_horde without targets, one player in the End: " + text(output));
+            state.entitiesWithPendingHorde.clear();
+            net.petemc.undeadnights.command.SpawnHordeCommand.clearAllPendingCommandHordes();
+
+            try (AutoCloseable option = TestConfig.override("hordeDimensions", List.of("minecraft:the_nether"))) {
+                output = runAsConsole(level, "undeadnights spawn_horde");
+                check(state.entitiesWithPendingHorde.isEmpty(), "horde requested with nobody in a horde dimension: " + state.entitiesWithPendingHorde);
+                check(hasKey(output, NO_PLAYER) && !hasKey(output, "message.undeadnights.command_spawn_horde_all")
+                                && namedInWrongDimension(output).size() == 2,
+                        "spawn_horde without targets, nobody in a horde dimension: " + text(output));
+            }
+
+            try (AutoCloseable option = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:nether"))) {
+                for (String command : new String[]{"undeadnights spawn_horde", "undeadnights spawn_horde " + inOverworld.getStringUUID()}) {
+                    output = runAsConsole(level, command);
+                    check(output.stream().anyMatch(m -> m.getContents() instanceof TranslatableContents t && t.getKey().equals(UNKNOWN_DIMENSION)
+                                    && t.getArgs().length == 1 && "minecraft:nether".equals(String.valueOf(t.getArgs()[0]))),
+                            command + ": unknown dimension minecraft:nether not named: " + text(output));
+                    check(state.entitiesWithPendingHorde.contains(inOverworld.getUUID()), command + ": no horde in the Overworld with an unknown dimension in the list");
+                }
+            }
+            state.entitiesWithPendingHorde.clear();
+            net.petemc.undeadnights.command.SpawnHordeCommand.clearAllPendingCommandHordes();
 
             try (AutoCloseable option = TestConfig.override("hordeDimensions", List.of("minecraft:overworld", "minecraft:the_end"))) {
                 runAsConsole(level, "undeadnights spawn_horde " + inEnd.getGameProfile().getName());

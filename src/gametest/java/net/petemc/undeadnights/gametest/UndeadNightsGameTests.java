@@ -300,7 +300,7 @@ public class UndeadNightsGameTests {
         return output.messages;
     }
 
-    private static boolean hasKey(List<Component> messages, String key) {
+    static boolean hasKey(List<Component> messages, String key) {
         return messages.stream().anyMatch(m -> key.equals(translationKey(m)));
     }
 
