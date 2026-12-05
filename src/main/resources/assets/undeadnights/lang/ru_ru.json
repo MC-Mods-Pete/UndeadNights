@@ -34,6 +34,7 @@
   "message.undeadnights.spawn_cap_reached": "Призыв мобов орды невозможен, достигнут предел по количеству.",
   "message.undeadnights.command_spawn_horde_all": "Попытка создать орды для всех доступных игроков.",
   "message.undeadnights.command_spawn_horde": "Попытка создать орды для данных игроков.",
+  "message.undeadnights.command_spawn_horde_wrong_dimension": "%s находится в измерении без орд (параметр hordeDimensions).",
   "message.undeadnights.command_remove_horde_mobs": "Удаление всех мобов орды из этого мира.",
 
   "sounds.undeadnights.horde_scream": "Крик орды",

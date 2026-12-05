@@ -1,10 +1,14 @@
 package net.petemc.undeadnights.config;
 
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.petemc.undeadnights.UndeadNights;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @EventBusSubscriber(modid = UndeadNights.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 public class MainConfig
@@ -24,6 +28,9 @@ public class MainConfig
     }
 
     public static boolean getSendHordeNightMessages() { return sendHordeNightMessages; }
+
+    /** Ids of the horde dimensions, e.g. "minecraft:overworld" (normalized). */
+    public static List<String> getHordeDimensions() { return hordeDimensions; }
 
     public static boolean getHordeSpawnedMessageAndSound() { return hordeSpawnedMessageAndSound; }
 
@@ -155,6 +162,12 @@ public class MainConfig
             .comment("If true, the horde has spawned message tells the direction of the horde (north, north-east, ...) | default: false")
             .define("hordeSpawnedMessageShowsDirection", false);
 
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> HORDE_DIMENSIONS = BUILDER_SERVER
+            .comment("Dimensions with horde nights, waves, random hordes and lure hordes, e.g. [\"minecraft:overworld\", \"minecraft:the_nether\"].")
+            .comment("The horde nights follow the time of the Overworld. In dimensions with a ceiling (like the Nether) hordes always use the cave spawn search.")
+            .comment("Default: [\"minecraft:overworld\"]")
+            .defineList("hordeDimensions", List.of("minecraft:overworld"), o -> o instanceof String s && ResourceLocation.tryParse(s) != null);
+
     private static final ModConfigSpec.IntValue DISTANCE_MIN = BUILDER_SERVER
             .comment("Minimum distance a horde will spawn away from the player | default: 70")
             .defineInRange("distanceMin", 70, 10, 256);
@@ -276,6 +289,7 @@ public class MainConfig
     private static boolean sendHordeNightMessages = true;
     private static boolean hordeSpawnedMessageAndSound = true;
     private static boolean hordeSpawnedMessageShowsDirection = false;
+    private static List<String> hordeDimensions = List.of("minecraft:overworld");
     private static int distanceMin = 70;
     private static int distanceMax = 75;
     private static int hordeMobsSpawnCap = 100;
@@ -314,6 +328,14 @@ public class MainConfig
             sendHordeNightMessages = SEND_HORDE_NIGHT_MESSAGES.get();
             hordeSpawnedMessageAndSound = HORDE_SPAWNED_MESSAGE_AND_SOUND.get();
             hordeSpawnedMessageShowsDirection = HORDE_SPAWNED_MESSAGE_SHOWS_DIRECTION.get();
+            List<String> dimensions = new ArrayList<>();
+            for (String id : HORDE_DIMENSIONS.get()) {
+                ResourceLocation location = ResourceLocation.tryParse(id);
+                if (location != null && !dimensions.contains(location.toString())) {
+                    dimensions.add(location.toString()); // "the_nether" -> "minecraft:the_nether"
+                }
+            }
+            hordeDimensions = List.copyOf(dimensions);
             distanceMin = DISTANCE_MIN.get();
             distanceMax = DISTANCE_MAX.get();
             hordeMobsSpawnCap = HORDE_MOBS_SPAWN_CAP.get();

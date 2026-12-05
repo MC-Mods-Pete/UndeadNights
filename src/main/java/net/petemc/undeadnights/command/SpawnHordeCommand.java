@@ -8,6 +8,8 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
+import net.petemc.undeadnights.util.HordeDimensions;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.MainConfig;
 
@@ -59,11 +61,12 @@ public class SpawnHordeCommand {
                     source.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. Finding a spawn location may take longer."));
                 }
             }
-            for (Entity entity : source.getLevel().players()) {
-                if (entity instanceof Player) {
-                    markPendingCommandHorde(entity.getUUID());
-                    UndeadNights.serverState.entitiesWithPendingHorde.add(entity.getUUID());
-                    UndeadNights.serverState.entitiesWithReceivedHorde.remove(entity.getUUID());
+            // all players in the dimensions with hordes
+            for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+                if (HordeDimensions.isHordeDimension(player.level())) {
+                    markPendingCommandHorde(player.getUUID());
+                    UndeadNights.serverState.entitiesWithPendingHorde.add(player.getUUID());
+                    UndeadNights.serverState.entitiesWithReceivedHorde.remove(player.getUUID());
                 }
             }
         } else {
@@ -76,7 +79,9 @@ public class SpawnHordeCommand {
         if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
             if (!pTargets.isEmpty()) {
                 for (Entity entity : pTargets) {
-                    if (entity instanceof Player) {
+                    if (entity instanceof Player && !HordeDimensions.isHordeDimension(entity.level())) {
+                        source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_wrong_dimension", entity.getDisplayName()));
+                    } else if (entity instanceof Player) {
                         markPendingCommandHorde(entity.getUUID());
                         UndeadNights.serverState.entitiesWithPendingHorde.add(entity.getUUID());
                         UndeadNights.serverState.entitiesWithReceivedHorde.remove(entity.getUUID());

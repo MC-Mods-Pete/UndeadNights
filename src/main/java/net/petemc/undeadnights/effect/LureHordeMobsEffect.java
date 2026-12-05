@@ -13,6 +13,7 @@ import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.config.MainConfig;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import net.petemc.undeadnights.util.HordeDimensions;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -56,9 +57,9 @@ public class LureHordeMobsEffect extends MobEffect {
             RandomSource randomSource = serverPlayer.getRandom();
             UUID uuid = serverPlayer.getUUID();
 
-            // Do not let the Lure Horde effect spawn a horde while the grace period is still active.
+            // no Lure Horde hordes while the grace period is active and in dimensions without hordes
             if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isLureHordeEffectSpawnsHorde()
-                    && !UndeadNights.serverState.isGracePeriodActive()) {
+                    && !UndeadNights.serverState.isGracePeriodActive() && HordeDimensions.isHordeDimension(serverLevel)) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
 

@@ -12,6 +12,8 @@ import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -28,11 +30,27 @@ public class SpawnLocationFinder {
         return level.getBrightness(LightLayer.BLOCK, pos) <= MainConfig.getMaxBlockLightLevelForMonsterSpawns();
     }
 
-    // check if the given location is suitable for spawning horde mobs
+    /**
+     * True if the horde of this player uses the cave spawn search: always in dimensions with a ceiling (like the Nether,
+     * the heightmap ends on the roof there), otherwise with hordeWavesCanSpawnInCaves for a player in a cave.
+     */
+    public static boolean usesCaveSpawning(Level level, Player player) {
+        if (level.dimensionType().hasCeiling()) {
+            return true;
+        }
+        return MainConfig.getHordeWavesCanSpawnInCaves()
+                && player instanceof UndeadNightsExtendedPlayer extendedPlayer && extendedPlayer.undeadnights_isInCave();
+    }
+
+    // check if the given location (the top block of a column) is suitable for spawning horde mobs
     public static boolean checkSpawnLocation(ServerLevel level, double x, double y, double z) {
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos(x, y, z);
 
         BlockState blockState = level.getBlockState(mutable);
+        // a column without blocks (the void of the End, void worlds): the heightmap is the bottom of the world there
+        if ((mutable.getY() < level.getMinBuildHeight()) || blockState.isAir()) {
+            return false;
+        }
         Block block = blockState.getBlock();
         boolean doesNotBlockMovement = block != Blocks.COBWEB && block != Blocks.BAMBOO_SAPLING;
         boolean notWater = true;
@@ -84,10 +102,11 @@ public class SpawnLocationFinder {
         }
         int y;
 
-        if (MainConfig.getHordeWavesCanSpawnOnTrees()) {
-            y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX() + deltaX, pos.getZ() + deltaZ);
-        } else {
-            y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX() + deltaX, pos.getZ() + deltaZ);
+        Heightmap.Types heightmap = MainConfig.getHordeWavesCanSpawnOnTrees() ? Heightmap.Types.MOTION_BLOCKING : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        y = level.getHeight(heightmap, pos.getX() + deltaX, pos.getZ() + deltaZ);
+        if (y <= level.getMinBuildHeight()) {
+            // no ground next to the checked position (void): spawn on the checked column itself
+            return new BlockPos(pos.getX(), level.getHeight(heightmap, pos.getX(), pos.getZ()), pos.getZ());
         }
 
         return new BlockPos(pos.getX() + deltaX, y, pos.getZ() + deltaZ);

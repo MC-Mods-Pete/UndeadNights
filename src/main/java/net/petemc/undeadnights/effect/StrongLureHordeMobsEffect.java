@@ -12,6 +12,7 @@ import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.config.MainConfig;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import net.petemc.undeadnights.util.HordeDimensions;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -52,9 +53,9 @@ public class StrongLureHordeMobsEffect extends MobEffect {
             UUID uuid = serverPlayer.getUUID();
 
             // the Strong Lure Horde effect always spawns a horde (no chance roll) when its own option is enabled,
-            // but not while the grace period is active
+            // but not while the grace period is active and not in dimensions without hordes
             if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isStrongLureHordeEffectSpawnsHorde()
-                    && !UndeadNights.serverState.isGracePeriodActive()) {
+                    && !UndeadNights.serverState.isGracePeriodActive() && HordeDimensions.isHordeDimension(serverLevel)) {
                 if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
                         && spawnHorde) {
                     UndeadNights.serverState.entitiesWithPendingHorde.add(uuid);
