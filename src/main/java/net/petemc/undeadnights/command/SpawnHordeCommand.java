@@ -59,7 +59,7 @@ public class SpawnHordeCommand {
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Command to spawn hordes for all players issued.");
                 if (MainConfig.getHordeWavesCanSpawnInCaves()) {
-                    source.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. Finding a spawn location may take longer."));
+                    source.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. The cave search may take a few ticks."));
                 }
             }
             // all players in the dimensions with hordes

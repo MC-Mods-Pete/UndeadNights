@@ -193,8 +193,8 @@ public class MainConfig
             .define("hordeWavesCanSpawnOnTrees", false);
 
     private static final ForgeConfigSpec.BooleanValue HORDE_WAVES_CAN_SPAWN_IN_CAVES = BUILDER_SERVER
-            .comment("If true, horde waves can spawn in caves [EXPERIMENTAL]| default: false")
-            .define("hordeWavesCanSpawnInCaves", false);
+            .comment("If true, a player in a cave gets the horde in the cave, at a spot from where the zombies can walk to the player | default: true")
+            .define("hordeWavesCanSpawnInCaves", true);
 
     private static final ForgeConfigSpec.IntValue CAVE_SPAWN_DISTANCE = BUILDER_SERVER
             .comment("Distance a horde will spawn away from the player when in a cave | default: 50")
@@ -295,7 +295,7 @@ public class MainConfig
     private static boolean ignoreDoMobSpawningGamerule = true;
     private static boolean hordeWavesCanSpawnInWater = false;
     private static boolean hordeWavesCanSpawnOnTrees = false;
-    private static boolean hordeWavesCanSpawnInCaves = false;
+    private static boolean hordeWavesCanSpawnInCaves = true;
     private static int caveSpawnDistance = 50;
     private static boolean blockLightLevelsInfluenceMonsterSpawns = false;
     private static int maxBlockLightLevelForMonsterSpawns = 0;
