@@ -1126,9 +1126,20 @@ public class UndeadNightsGameTests {
             check(count == 3, "test setup: horde with " + count + " mobs instead of 3");
             check(UndeadNights.globalSpawnCounter == counterBefore + count, "counter after the spawn: " + UndeadNights.globalSpawnCounter + ", expected " + (counterBefore + count));
 
+            // a baby husk spawns as a chicken jockey now and then: always one here, so the test does not depend on it
+            Entity chicken = EntityType.CHICKEN.create(level);
+            check(chicken != null, "test setup: no chicken");
+            chicken.moveTo(mobs.get(0).getX(), mobs.get(0).getY(), mobs.get(0).getZ(), 0, 0);
+            level.addFreshEntity(chicken);
+            check(mobs.get(0).startRiding(chicken, true), "test setup: husk does not ride the chicken");
+
             // close the world: the mobs are saved and leave the level without being unloaded from their chunk
             List<CompoundTag> saved = new ArrayList<>();
             for (Entity mob : mobs) {
+                // a passenger is saved with its vehicle (save() refuses it), the test only needs the horde mob
+                Entity vehicle = mob.getVehicle();
+                mob.stopRiding();
+                if (vehicle != null) vehicle.discard();
                 CompoundTag tag = new CompoundTag();
                 check(mob.save(tag), "could not save " + mob);
                 saved.add(tag);
