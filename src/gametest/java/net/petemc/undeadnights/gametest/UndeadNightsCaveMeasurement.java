@@ -54,14 +54,14 @@ public class UndeadNightsCaveMeasurement {
     private static final int[] DISTANCES = {50, 20, 10};
     private static final int POSITIONS_PER_AREA = 8;
     private static final int AREA_RADIUS = 24;          // player positions within this radius of the area centre
-    private static final int LOADED_RADIUS = 96;        // force loaded around the centre (about a view distance of 6)
+    static final int LOADED_RADIUS = 96;        // force loaded around the centre (about a view distance of 6)
     private static final int MOB_SAMPLES = 12;          // single mob positions checked per found position
     private static final int MAX_TASK_TICKS = 100;      // safety limit, the task stops after 20
     private static final double SPRINT_BLOCKS_PER_TICK = 5.6 / 20.0;
 
-    private record Area(String name, ResourceKey<Level> dimension, BlockPos centre) {}
+    record Area(String name, ResourceKey<Level> dimension, BlockPos centre) {}
 
-    private static final List<Area> AREAS = List.of(
+    static final List<Area> AREAS = List.of(
             new Area("overworld-a", Level.OVERWORLD, new BlockPos(2000, 0, 2000)),
             new Area("overworld-b", Level.OVERWORLD, new BlockPos(-2000, 0, 1500)),
             new Area("nether-a", Level.NETHER, new BlockPos(600, 0, 600)),
@@ -187,7 +187,7 @@ public class UndeadNightsCaveMeasurement {
      * Positions a player can stand on (two blocks of air, solid block below) in the area. Overworld: underground (at
      * least 10 blocks below the surface), Nether: below the roof. Picked at random, at least 6 blocks apart.
      */
-    private static List<BlockPos> playerPositions(ServerLevel level, Area area) {
+    static List<BlockPos> playerPositions(ServerLevel level, Area area) {
         boolean nether = level.dimensionType().hasCeiling();
         List<BlockPos> candidates = new ArrayList<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
