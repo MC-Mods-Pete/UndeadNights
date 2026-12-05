@@ -44,24 +44,27 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.tickAt;
  * above the test (no terrain up there) with hollow spaces at the height of the player, and removes it again before it
  * returns. The cell of the player is in the middle, a ring-shaped cave around it at the search distance; a corridor
  * connects the ring with the cell, or ends one block before the cell (thin wall), or is missing (separate cave).
+ * Some tests raise parts of the floor (steps) or let the search run with a time budget of zero (31 queue entries per
+ * tick), so that it takes several ticks.
  * Same batch as the other synchronous tests, each test puts the state back before it returns.
  */
 @GameTestHolder(UndeadNights.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class UndeadNightsCaveTests {
-    /** Search distance (smallest value of caveSpawnDistance), the ring is sampled at 7 to 13 blocks. */
+    /** Search distance (smallest value of caveSpawnDistance): spawn positions at 7 to 13 blocks end the search. */
     private static final int DISTANCE = 10;
     /** Feet level of the player in the test cave, far above any generated terrain, below the build limit. */
     private static final int CAVE_Y = 290;
     private static final int HALF = 16;
     private static final int ROOM_HEIGHT = 3;
+    /** Room height of the caves with steps in the floor (two blocks up, three blocks of air above). */
+    private static final int HIGH_ROOM = 5;
     /** Thick enough that no spawn position is found on top of the roof (search window ±12 blocks). */
     private static final int ROOF = 10;
     private static final int RING_INNER = 9;
     private static final int RING_OUTER = 14;
-    /** 320 attempts at 8 per tick: the search gives up after 40 ticks. */
-    private static final int SEARCH_TICKS = 40;
-    private static final int MAX_ATTEMPTS = 320;
+    /** The search gives up after 20 ticks (CaveSpawnSearchTask.MAX_TICKS). */
+    private static final int SEARCH_TICKS = 20;
     /** The player mixin checks every 101 ticks; a cave needs four checks in a row (delay). */
     private static final int CHECK_TICKS = 101;
 
@@ -74,25 +77,47 @@ public class UndeadNightsCaveTests {
         final BlockPos centre;
         private final BlockPos min;
         private final BlockPos max;
+        private final int roomHeight;
 
-        Cave(ServerLevel level, BlockPos centre, Block roof, int roofLayers) {
+        Cave(ServerLevel level, BlockPos centre, Block roof, int roofLayers, int roomHeight) {
             this.level = level;
             this.centre = centre;
+            this.roomHeight = roomHeight;
             this.min = centre.offset(-HALF, -1, -HALF);
-            this.max = centre.offset(HALF, ROOM_HEIGHT + roofLayers - 1, HALF);
+            this.max = centre.offset(HALF, roomHeight + roofLayers - 1, HALF);
             for (BlockPos pos : BlockPos.betweenClosed(min, max.above(2))) {
                 if (!level.getBlockState(pos).isAir()) {
                     throw new GameTestAssertException("test setup: no free space for the test cave at " + pos.immutable() + ": " + level.getBlockState(pos));
                 }
             }
-            fill(min, centre.offset(HALF, ROOM_HEIGHT - 1, HALF), Blocks.STONE.defaultBlockState());
-            fill(centre.offset(-HALF, ROOM_HEIGHT, -HALF), max, roof.defaultBlockState());
+            fill(min, centre.offset(HALF, roomHeight - 1, HALF), Blocks.STONE.defaultBlockState());
+            fill(centre.offset(-HALF, roomHeight, -HALF), max, roof.defaultBlockState());
             hollow(-1, -1, 1, 1); // cell of the player
         }
 
         /** Air at the height of the room (relative x and z, inclusive). */
         Cave hollow(int x1, int z1, int x2, int z2) {
-            fill(centre.offset(x1, 0, z1), centre.offset(x2, ROOM_HEIGHT - 1, z2), Blocks.AIR.defaultBlockState());
+            fill(centre.offset(x1, 0, z1), centre.offset(x2, roomHeight - 1, z2), Blocks.AIR.defaultBlockState());
+            return this;
+        }
+
+        /** Corridor from the cell of the player to the given relative x (no ring). */
+        Cave corridor(int x2) {
+            return hollow(2, -1, x2, 1);
+        }
+
+        /**
+         * Raises the floor by two blocks of stone in all columns closer to the middle than the given distance
+         * (horizontally) or, with {@code inside} false, in all others.
+         */
+        Cave step(double distance, boolean inside) {
+            for (int x = -HALF; x <= HALF; x++) {
+                for (int z = -HALF; z <= HALF; z++) {
+                    if ((Math.sqrt(x * x + z * z) < distance) == inside) {
+                        fill(centre.offset(x, 0, z), centre.offset(x, 1, z), Blocks.STONE.defaultBlockState());
+                    }
+                }
+            }
             return this;
         }
 
@@ -111,7 +136,7 @@ public class UndeadNightsCaveTests {
 
         /** Replaces the lowest roof layers (directly above the room) with the given block. */
         Cave lowerRoof(int layers, Block block) {
-            fill(centre.offset(-HALF, ROOM_HEIGHT, -HALF), centre.offset(HALF, ROOM_HEIGHT + layers - 1, HALF), block.defaultBlockState());
+            fill(centre.offset(-HALF, roomHeight, -HALF), centre.offset(HALF, roomHeight + layers - 1, HALF), block.defaultBlockState());
             return this;
         }
 
@@ -127,10 +152,23 @@ public class UndeadNightsCaveTests {
             return this;
         }
 
+        /** Water sources at the feet level of all hollow columns at least the given distance from the middle. */
+        Cave water(double distance) {
+            for (int x = -HALF; x <= HALF; x++) {
+                for (int z = -HALF; z <= HALF; z++) {
+                    BlockPos pos = centre.offset(x, 0, z);
+                    if (Math.sqrt(x * x + z * z) >= distance && level.getBlockState(pos).isAir()) {
+                        level.setBlock(pos, Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                }
+            }
+            return this;
+        }
+
         /** Inside the hollow spaces at the height of the room. */
         boolean inRoom(BlockPos pos) {
             return pos.getX() >= min.getX() && pos.getX() <= max.getX() && pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ()
-                    && pos.getY() >= centre.getY() && pos.getY() < centre.getY() + ROOM_HEIGHT;
+                    && pos.getY() >= centre.getY() && pos.getY() < centre.getY() + roomHeight;
         }
 
         BlockPos roofTop() {
@@ -154,8 +192,29 @@ public class UndeadNightsCaveTests {
     }
 
     private static Cave cave(GameTestHelper helper, Block roof, int roofLayers) {
+        return cave(helper, roof, roofLayers, ROOM_HEIGHT);
+    }
+
+    private static Cave cave(GameTestHelper helper, Block roof, int roofLayers, int roomHeight) {
         BlockPos origin = helper.absolutePos(new BlockPos((int) CENTRE, 0, (int) CENTRE));
-        return new Cave(helper.getLevel(), new BlockPos(origin.getX(), CAVE_Y, origin.getZ()), roof, roofLayers);
+        return new Cave(helper.getLevel(), new BlockPos(origin.getX(), CAVE_Y, origin.getZ()), roof, roofLayers, roomHeight);
+    }
+
+    /** The cave with a room of five blocks, for steps in the floor. */
+    private static Cave highCave(GameTestHelper helper) {
+        return cave(helper, Blocks.STONE, ROOF, HIGH_ROOM);
+    }
+
+    /**
+     * Sets the time budget of the search per tick (CaveSpawnSearchTask.timeBudgetNanos) until close(); with 0 it
+     * takes 31 queue entries per tick, so a search in a larger cave runs over several ticks.
+     */
+    private static AutoCloseable searchTimeBudget(long nanos) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = CaveSpawnSearchTask.class.getDeclaredField("timeBudgetNanos");
+        field.setAccessible(true);
+        long before = field.getLong(null);
+        field.setLong(null, nanos);
+        return () -> field.setLong(null, before);
     }
 
     private static ServerPlayer playerIn(GameTestHelper helper, Cave cave, List<ServerPlayer> players) {
@@ -181,18 +240,26 @@ public class UndeadNightsCaveTests {
 
     /** Runs the search until it is no longer searching, at most one tick more than it may take. */
     private static CaveSpawnSearchTask search(ServerLevel level, ServerPlayer player) {
-        CaveSpawnSearchTask task = new CaveSpawnSearchTask(level, player, DISTANCE, false);
+        return search(level, player, DISTANCE);
+    }
+
+    private static CaveSpawnSearchTask search(ServerLevel level, ServerPlayer player, int distance) {
+        CaveSpawnSearchTask task = new CaveSpawnSearchTask(level, player, distance, false);
         for (int tick = 0; tick <= SEARCH_TICKS && task.getState() == CaveSpawnSearchTask.State.SEARCHING; tick++) {
             task.tick();
         }
-        check(task.getState() != CaveSpawnSearchTask.State.SEARCHING, "search still running after " + task.getAttemptsDone() + " attempts");
+        check(task.getState() != CaveSpawnSearchTask.State.SEARCHING, "search still running after " + task.getTicksDone() + " ticks");
         return task;
     }
 
     /** A found position is at the search distance (at least half of it), in the cave and a zombie can stand there. */
     private static void checkSpawnPosition(Cave cave, ServerPlayer player, BlockPos pos) {
+        checkSpawnPosition(cave, player, pos, DISTANCE);
+    }
+
+    private static void checkSpawnPosition(Cave cave, ServerPlayer player, BlockPos pos, int distance) {
         double d = horizontalDistance(pos, player.blockPosition());
-        check(d >= DISTANCE * 0.5 && d <= DISTANCE + 4, "position " + pos + " is " + d + " blocks from the player");
+        check(d >= distance * 0.5 && d <= distance + 3, "position " + pos + " is " + d + " blocks from the player");
         check(cave.inRoom(pos), "position " + pos + " is not in the cave (feet level " + cave.centre.getY() + ")");
         ServerLevel level = cave.level;
         check(level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir(), "no room for a zombie at " + pos);
@@ -303,7 +370,11 @@ public class UndeadNightsCaveTests {
 
     // ================================================================ search for a spawn position
 
-    /** A cave connected with the player: a position at the search distance, found with a complete path. */
+    /**
+     * A cave connected with the player: a position at the search distance (within 3 blocks), found within the first
+     * tick (the cave is small). The single mobs stand on spawn positions near it, in the cave and at least half the
+     * distance away.
+     */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void caveSearchFindsAPositionConnectedWithThePlayer(GameTestHelper helper) {
         List<ServerPlayer> players = new ArrayList<>();
@@ -312,26 +383,126 @@ public class UndeadNightsCaveTests {
                 ServerPlayer player = playerIn(helper, cave, players);
                 CaveSpawnSearchTask task = search(helper.getLevel(), player);
                 check(task.getState() == CaveSpawnSearchTask.State.FOUND, "no position found in a connected cave");
-                check(task.getAttemptsDone() < MAX_ATTEMPTS, "found only by the fallback after all " + task.getAttemptsDone() + " attempts");
+                check(task.getTicksDone() == 1, "found after " + task.getTicksDone() + " ticks, expected 1");
+                checkSpawnPosition(cave, player, task.getResult());
+                double d = horizontalDistance(task.getResult(), player.blockPosition());
+                check(d >= DISTANCE - 3, "position " + task.getResult() + " is only " + d + " blocks from the player, expected the distance");
+                List<BlockPos> mobs = task.getMobPositions();
+                check(!mobs.isEmpty() && mobs.size() <= 8, "mob positions: " + mobs);
+                for (BlockPos mob : mobs) {
+                    checkSpawnPosition(cave, player, mob);
+                    check(mob.distSqr(task.getResult()) <= 36, "mob position " + mob + " more than 6 blocks from " + task.getResult());
+                }
+            }
+        });
+    }
+
+    /**
+     * Only one block of stone between the cave and the player: the cave is not connected, the zombies do not dig
+     * their way to the player (ISSUE-025: hordes from partial paths hardly ever reached the player), the search fails.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void caveSearchFailsBehindAThinWall(GameTestHelper helper) {
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (Cave cave = cave(helper).ring(Corridor.THIN_WALL)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FAILED, "position " + task.getResult() + " found behind a wall");
+            }
+        });
+    }
+
+    /**
+     * A cave smaller than the search distance: the farthest spawn position is taken if it is at least half the
+     * distance away (corridor to 6 blocks), otherwise the search fails (corridor to 4 blocks).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void caveSearchTakesTheFarthestPositionOfASmallCave(GameTestHelper helper) {
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (Cave cave = cave(helper).corridor(6)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FOUND, "no position found in a corridor of 6 blocks");
+                check(task.getResult().getX() - cave.centre.getX() == 6, "not the farthest position: " + task.getResult());
+                checkSpawnPosition(cave, player, task.getResult());
+            }
+            try (Cave cave = cave(helper).corridor(4)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FAILED, "position " + task.getResult() + " closer than half the distance");
+            }
+        });
+    }
+
+    /**
+     * Only spawn positions count, not every walk node: the cave beyond 5 blocks is flooded one block deep (zombies
+     * walk through it, but may not spawn in water without hordeWavesCanSpawnInWater), the search fails.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void caveSearchOnlyTakesSpawnPositions(GameTestHelper helper) {
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (Cave cave = cave(helper).ring(Corridor.CONNECTED).water(5)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FAILED, "position " + task.getResult() + " found in water");
+            }
+        });
+    }
+
+    /**
+     * Steps of two blocks in the floor: zombies drop down a step, but can not climb it. The cave behind a step down
+     * (seen from the player) is not connected, the search fails. The cave on a ledge two blocks above the player is
+     * connected (the zombies drop down), the search finds a position there.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void caveSearchOnlyUsesStepsTheZombiesCanTake(GameTestHelper helper) {
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, () -> {
+            try (Cave cave = highCave(helper).ring(Corridor.CONNECTED).step(5, true)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                moveTo(player, cave.centre.above(2));
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FAILED, "position " + task.getResult() + " found below a step the zombies can not climb");
+            }
+            try (Cave cave = highCave(helper).ring(Corridor.CONNECTED).step(5, false)) {
+                ServerPlayer player = playerIn(helper, cave, players);
+                CaveSpawnSearchTask task = search(helper.getLevel(), player);
+                check(task.getState() == CaveSpawnSearchTask.State.FOUND, "no position found on a ledge the zombies drop down from");
+                check(task.getResult().getY() == cave.centre.getY() + 2, "position " + task.getResult() + " not on the ledge");
                 checkSpawnPosition(cave, player, task.getResult());
             }
         });
     }
 
     /**
-     * Only one block of stone between the cave and the player (zombies break through): no complete path, but the
-     * partial path ends close enough to the player, so the best one is used after all attempts (ADR-005).
+     * The search is spread over ticks (time budget per tick) and ends after 20 ticks. A large room without a position
+     * at the distance (30): with the normal budget the whole room is searched and the farthest position taken; with
+     * a budget of zero (31 queue entries per tick) the search is still running after 19 ticks and fails after 20 (no
+     * position at least 15 blocks away reached).
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
-    public static void caveSearchAcceptsAPartialPathThroughAThinWall(GameTestHelper helper) {
+    public static void caveSearchIsSpreadOverTicksAndEndsAfterTwentyTicks(GameTestHelper helper) {
         List<ServerPlayer> players = new ArrayList<>();
+        int distance = 30;
         runTest(helper, players, () -> {
-            try (Cave cave = cave(helper).ring(Corridor.THIN_WALL)) {
+            try (Cave cave = cave(helper).hollow(-HALF + 1, -HALF + 1, HALF - 1, HALF - 1)) {
                 ServerPlayer player = playerIn(helper, cave, players);
-                CaveSpawnSearchTask task = search(helper.getLevel(), player);
-                check(task.getState() == CaveSpawnSearchTask.State.FOUND, "partial path through a wall of one block not accepted");
-                check(task.getAttemptsDone() == MAX_ATTEMPTS, "found after " + task.getAttemptsDone() + " attempts, expected the fallback after " + MAX_ATTEMPTS);
-                checkSpawnPosition(cave, player, task.getResult());
+                CaveSpawnSearchTask task = search(helper.getLevel(), player, distance);
+                check(task.getState() == CaveSpawnSearchTask.State.FOUND, "no position found in a large room");
+                check(task.getTicksDone() < SEARCH_TICKS, "the whole room took " + task.getTicksDone() + " ticks");
+                double d = horizontalDistance(task.getResult(), player.blockPosition());
+                check(d >= 20, "position " + task.getResult() + " " + d + " blocks away, expected a corner of the room (21)");
+                checkSpawnPosition(cave, player, task.getResult(), distance);
+                try (AutoCloseable budget = searchTimeBudget(0)) {
+                    task = new CaveSpawnSearchTask(helper.getLevel(), player, distance, false);
+                    for (int tick = 1; tick < SEARCH_TICKS; tick++) {
+                        check(task.tick() == CaveSpawnSearchTask.State.SEARCHING, "search ended after " + tick + " ticks: " + task.getState());
+                    }
+                    check(task.tick() == CaveSpawnSearchTask.State.FAILED, "search not failed after " + SEARCH_TICKS + " ticks: " + task.getState() + " " + task.getResult());
+                }
             }
         });
     }
@@ -367,7 +538,9 @@ public class UndeadNightsCaveTests {
         }
     }
 
-    /** A separate cave (no path comes close to the player): the search gives up after all attempts and stays failed. */
+    /**
+     * A separate cave: the search fails as soon as the cave of the player is searched (first tick) and stays failed.
+     */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void caveSearchFailsForASeparateCave(GameTestHelper helper) {
         List<ServerPlayer> players = new ArrayList<>();
@@ -376,8 +549,8 @@ public class UndeadNightsCaveTests {
                 ServerPlayer player = playerIn(helper, cave, players);
                 CaveSpawnSearchTask task = search(helper.getLevel(), player);
                 check(task.getState() == CaveSpawnSearchTask.State.FAILED, "position " + task.getResult() + " found in a separate cave");
-                check(task.getAttemptsDone() == MAX_ATTEMPTS, "gave up after " + task.getAttemptsDone() + " attempts");
-                check(task.tick() == CaveSpawnSearchTask.State.FAILED && task.getAttemptsDone() == MAX_ATTEMPTS, "search went on after it failed");
+                check(task.getTicksDone() == 1, "gave up after " + task.getTicksDone() + " ticks, expected 1");
+                check(task.tick() == CaveSpawnSearchTask.State.FAILED && task.getTicksDone() == 1, "search went on after it failed");
             }
         });
     }
@@ -397,8 +570,9 @@ public class UndeadNightsCaveTests {
     }
 
     /**
-     * Player in a cave with hordeWavesCanSpawnInCaves: the search runs over several ticks (also while the time of day
-     * stands still), then the whole horde spawns in the cave, not on the surface.
+     * Player in a cave with hordeWavesCanSpawnInCaves: the search runs over several ticks (time budget zero, also
+     * while the time of day stands still), then the whole horde spawns in the cave, not on the surface. Every mob
+     * stands on a position of the search (at least half the distance from the player), not somewhere around it.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void caveHordeSpawnsInTheCaveAfterTheSearch(GameTestHelper helper) {
@@ -406,10 +580,11 @@ public class UndeadNightsCaveTests {
         List<ServerPlayer> players = new ArrayList<>();
         StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
         runTest(helper, players, () -> {
-            try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "3", "3"}));
+            try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "8", "8"}));
                  AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", true);
                  AutoCloseable distance = TestConfig.override("caveSpawnDistance", DISTANCE);
-                 Cave cave = cave(helper).ring(Corridor.THIN_WALL)) {
+                 AutoCloseable budget = searchTimeBudget(0);
+                 Cave cave = cave(helper).hollow(-7, -7, 7, 7)) {
                 try {
                     ServerPlayer player = playerIn(helper, cave, players);
                     ext(player).undeadnights_setIsInCave(true);
@@ -428,11 +603,13 @@ public class UndeadNightsCaveTests {
                     check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after " + ticks + " ticks");
                     check(UndeadNights.hordeSpawner.pendingCaveSearches.isEmpty(), "cave search not removed");
                     List<String> horde = hordeOf(level, state, before, player);
-                    check(horde.size() == 3, "horde in the cave: " + horde);
+                    check(horde.size() == 8, "horde in the cave: " + horde);
                     for (UUID uuid : state.spawnedHordeMobs) {
                         if (before.contains(uuid)) continue;
                         Entity mob = level.getEntity(uuid);
                         check(mob != null && cave.inRoom(mob.blockPosition()), "horde mob not in the cave: " + (mob == null ? null : mob.blockPosition()));
+                        double d = horizontalDistance(mob.blockPosition(), player.blockPosition());
+                        check(d >= DISTANCE * 0.5, "horde mob at " + mob.blockPosition() + " only " + d + " blocks from the player, not on a position of the search");
                     }
                 } finally {
                     if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
@@ -491,11 +668,7 @@ public class UndeadNightsCaveTests {
                     StateSaverAndLoader state = pendingHorde(env, level, player);
                     stateRef[0] = state;
                     Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
-                    for (int tick = 1; tick < SEARCH_TICKS; tick++) {
-                        tickSpawner(level);
-                    }
-                    check(state.entitiesWithPendingHorde.contains(player.getUUID()), "search ended before all attempts");
-                    tickSpawner(level);
+                    tickSpawner(level); // the cave of the player is searched in the first tick
                     check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after the failed search");
                     check(UndeadNights.hordeSpawner.pendingCaveSearches.isEmpty(), "failed cave search not removed");
                     check(hordeOf(level, state, before, player).isEmpty(), "mobs after a failed search: " + hordeOf(level, state, before, player));
@@ -520,7 +693,8 @@ public class UndeadNightsCaveTests {
             try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "3", "3"}));
                  AutoCloseable caves = TestConfig.override("hordeWavesCanSpawnInCaves", true);
                  AutoCloseable distance = TestConfig.override("caveSpawnDistance", DISTANCE);
-                 Cave cave = cave(helper).ring(Corridor.NONE)) {
+                 AutoCloseable budget = searchTimeBudget(0);
+                 Cave cave = cave(helper).hollow(-7, -7, 7, 7)) {
                 try {
                     ServerPlayer player = playerIn(helper, cave, players);
                     ext(player).undeadnights_setIsInCave(true);

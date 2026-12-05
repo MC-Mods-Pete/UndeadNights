@@ -53,7 +53,24 @@ public class SpawnProcess {
      */
     public static HordeSpawner.SpawnHordeResult spawnHordeWithKnownCavePos(
             ServerLevel level, ServerPlayer player, RandomExtention randomSource, BlockPos cavePos) {
-        return spawnHordeImplementation(level, player, randomSource, cavePos);
+        return spawnHordeWithKnownCavePos(level, player, randomSource, cavePos, List.of());
+    }
+
+    /**
+     * Positions for the single mobs of the cave horde that is being spawned (spawn positions connected with the
+     * player near the cave position, see CaveSpawnSearchTask.getMobPositions); empty = around the cave position.
+     */
+    private static List<BlockPos> caveMobPositions = List.of();
+
+    /** Like above; with mob positions every mob of the horde stands on one of them. */
+    public static HordeSpawner.SpawnHordeResult spawnHordeWithKnownCavePos(
+            ServerLevel level, ServerPlayer player, RandomExtention randomSource, BlockPos cavePos, List<BlockPos> mobPositions) {
+        caveMobPositions = mobPositions;
+        try {
+            return spawnHordeImplementation(level, player, randomSource, cavePos);
+        } finally {
+            caveMobPositions = List.of();
+        }
     }
 
     private static final String[] COMPASS_DIRECTIONS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
@@ -465,7 +482,13 @@ public class SpawnProcess {
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Player {} is in cave, attempting to spawn horde mob in cave.", player.getName().getString());
             }
-            pos = SpawnLocationFinder.findSpawnablePosition(level, pos, 8, 5);
+            if (!caveMobPositions.isEmpty()) {
+                // positions of the search: connected with the player (a random position around the cave
+                // position may be in another cave or behind a wall)
+                pos = caveMobPositions.get(randomSource.nextInt(caveMobPositions.size()));
+            } else {
+                pos = SpawnLocationFinder.findSpawnablePosition(level, pos, 8, 5);
+            }
         } else {
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("Player {} is not in cave, attempting to spawn horde mob on surface.", player.getName().getString());

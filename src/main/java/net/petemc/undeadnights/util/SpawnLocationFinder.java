@@ -280,7 +280,7 @@ public class SpawnLocationFinder {
      * @return the first valid {@link BlockPos}, or {@code null} if none found within
      *         ±{@code deltaY} of {@code baseY}.
      */
-    // package-private so CaveSpawnSearchTask can reuse it without duplication
+    // package-private for the GameTests (used by findEndPositionUsingMinecraftPathfinding)
     static BlockPos findBestCaveY(Level level, int cx, int baseY, int cz, int deltaY, boolean allowEndInWater) {
         for (int delta = 0; delta <= deltaY; delta++) {
             // delta == 0 → check baseY once; delta > 0 → check above then below
@@ -290,20 +290,27 @@ public class SpawnLocationFinder {
                 if (cy < level.getMinBuildHeight() || cy >= level.getMaxBuildHeight()) continue;
 
                 BlockPos cand = new BlockPos(cx, cy, cz);
-                BlockState feet = level.getBlockState(cand);
-                if (feet.is(Blocks.LAVA) || feet.getFluidState().is(FluidTags.LAVA)) continue;
-                if (!allowEndInWater && (feet.is(Blocks.WATER) || feet.getFluidState().is(FluidTags.WATER))) continue;
-                if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()
-                        && !isDarkEnoughToSpawn((ServerLevelAccessor) level, cand)) continue;
-                if (!hasSolidBlockBelow(level, cand)) continue;
-                // Zombie bounding box: width 0.6 (half = 0.3), height 1.8
-                AABB box = new AABB(cx + 0.2, cy + 0.001, cz + 0.2,
-                                    cx + 0.8, cy + 1.799,             cz + 0.8);
-                if (!isAABBFreeForSpawn(level, box)) continue;
-                return cand;
+                if (isCaveSpawnSpot(level, cand, allowEndInWater)) return cand;
             }
         }
         return null;
+    }
+
+    /**
+     * A horde mob can spawn at this cave position: no lava, no water (unless allowed), dark enough (if configured),
+     * solid floor below and room for a zombie.
+     */
+    public static boolean isCaveSpawnSpot(Level level, BlockPos pos, boolean allowWater) {
+        BlockState feet = level.getBlockState(pos);
+        if (feet.is(Blocks.LAVA) || feet.getFluidState().is(FluidTags.LAVA)) return false;
+        if (!allowWater && (feet.is(Blocks.WATER) || feet.getFluidState().is(FluidTags.WATER))) return false;
+        if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()
+                && !isDarkEnoughToSpawn((ServerLevelAccessor) level, pos)) return false;
+        if (!hasSolidBlockBelow(level, pos)) return false;
+        // Zombie bounding box: width 0.6 (half = 0.3), height 1.8
+        AABB box = new AABB(pos.getX() + 0.2, pos.getY() + 0.001, pos.getZ() + 0.2,
+                            pos.getX() + 0.8, pos.getY() + 1.799, pos.getZ() + 0.8);
+        return isAABBFreeForSpawn(level, box);
     }
 
 

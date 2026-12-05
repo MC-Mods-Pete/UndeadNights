@@ -18,6 +18,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ModEntities;
+import net.petemc.undeadnights.util.CaveDetection;
 import net.petemc.undeadnights.util.CaveSpawnSearchTask;
 import net.petemc.undeadnights.util.GroundPathNavigationLegacy;
 import net.petemc.undeadnights.util.SpawnLocationFinder;
@@ -36,9 +37,9 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
 /**
  * Measurement, not a test: the cave spawn search (CaveSpawnSearchTask) in real generated terrain of the GameTest world
  * (caves in the Overworld, the Nether), for the search distances 50 (default), 20 and 10. Logs per run the result
- * (complete path / partial path / failed), the ticks until the result, the time per tick, how far a sprinting player
- * gets in that time, and for found positions how many of the single mob positions around it (as SpawnProcess places
- * them) have a path to the player.
+ * (found / failed) and its distance, the ticks until the result, the time per tick, how far a sprinting player gets in
+ * that time, and for found positions how many of the single mob positions (as SpawnProcess places them) have a path to
+ * the player. Overworld: only positions where the game sees the player in a cave (CaveDetection).
  * <p>
  * Only runs with the environment variable UNDEADNIGHTS_MEASURE set ({@code UNDEADNIGHTS_MEASURE=1 mcgradle
  * runGameTestServer}), otherwise it ends at once. Lines start with "CAVE-MEASURE". The areas stay generated in the
@@ -55,7 +56,7 @@ public class UndeadNightsCaveMeasurement {
     private static final int AREA_RADIUS = 24;          // player positions within this radius of the area centre
     private static final int LOADED_RADIUS = 96;        // force loaded around the centre (about a view distance of 6)
     private static final int MOB_SAMPLES = 12;          // single mob positions checked per found position
-    private static final int MAX_TASK_TICKS = 100;      // safety limit, the task stops after 40
+    private static final int MAX_TASK_TICKS = 100;      // safety limit, the task stops after 20
     private static final double SPRINT_BLOCKS_PER_TICK = 5.6 / 20.0;
 
     private record Area(String name, ResourceKey<Level> dimension, BlockPos centre) {}
@@ -67,8 +68,9 @@ public class UndeadNightsCaveMeasurement {
             new Area("nether-b", Level.NETHER, new BlockPos(-600, 0, 400)));
 
     /** One search: what came out and how long it took. */
-    private record Run(String area, int distance, CaveSpawnSearchTask.State state, boolean partial, int ticks,
-                       double maxTickMs, double totalMs, int mobsChecked, int mobsConnected, double minMobDistance) {}
+    private record Run(String area, int distance, CaveSpawnSearchTask.State state, int ticks,
+                       double maxTickMs, double totalMs, int mobsChecked, int mobsConnected, double minMobDistance,
+                       double resultDistance) {}
 
     @GameTest(template = TEMPLATE, batch = MEASURE, timeoutTicks = 24000, required = false)
     public static void measureCaveSpawnSearch(GameTestHelper helper) {
@@ -123,8 +125,8 @@ public class UndeadNightsCaveMeasurement {
                 for (int distance : DISTANCES) {
                     Run run = search(level, player, area, distance);
                     runs.add(run);
-                    UndeadNights.LOGGER.info("CAVE-MEASURE run {} player {} distance {}: {} {} ticks, max {} ms/tick, total {} ms, mobs connected {}/{}, nearest mob {}",
-                            area.name(), pos, distance, run.state(), run.ticks(), fmt(run.maxTickMs()), fmt(run.totalMs()),
+                    UndeadNights.LOGGER.info("CAVE-MEASURE run {} player {} distance {}: {} at {} blocks, {} ticks, max {} ms/tick, total {} ms, mobs connected {}/{}, nearest mob {}",
+                            area.name(), pos, distance, run.state(), fmt(run.resultDistance()), run.ticks(), fmt(run.maxTickMs()), fmt(run.totalMs()),
                             run.mobsConnected(), run.mobsChecked(), fmt(run.minMobDistance()));
                 }
             }
@@ -148,24 +150,26 @@ public class UndeadNightsCaveMeasurement {
             totalMs += ms;
             ticks++;
         }
-        // a complete path ends the search at once; all attempts used up and found = partial path fallback
-        boolean partial = state == CaveSpawnSearchTask.State.FOUND && task.getAttemptsDone() >= 320;
         int checked = 0;
         int connected = 0;
         double minMobDistance = Double.NaN;
+        double resultDistance = Double.NaN;
         if (state == CaveSpawnSearchTask.State.FOUND) {
             BlockPos found = task.getResult();
+            resultDistance = Math.sqrt(found.distSqr(player.blockPosition()));
             minMobDistance = Double.MAX_VALUE;
+            List<BlockPos> mobPositions = task.getMobPositions();
             for (int i = 0; i < MOB_SAMPLES; i++) {
                 // as SpawnProcess.spawnHordeMob places every single mob of a cave horde
-                BlockPos mob = SpawnLocationFinder.findSpawnablePosition(level, found, 8, 5);
+                BlockPos mob = mobPositions.isEmpty() ? SpawnLocationFinder.findSpawnablePosition(level, found, 8, 5)
+                        : mobPositions.get(i % mobPositions.size());
                 if (mob == null) continue;
                 checked++;
                 minMobDistance = Math.min(minMobDistance, Math.sqrt(mob.distSqr(player.blockPosition())));
                 if (hasPath(level, mob, player)) connected++;
             }
         }
-        return new Run(area.name(), distance, state, partial, ticks, maxMs, totalMs, checked, connected, minMobDistance);
+        return new Run(area.name(), distance, state, ticks, maxMs, totalMs, checked, connected, minMobDistance, resultDistance);
     }
 
     /** Complete path from the position to the player, with the navigation of the cave search. */
@@ -198,7 +202,9 @@ public class UndeadNightsCaveMeasurement {
                     BlockState feet = level.getBlockState(pos);
                     BlockState head = level.getBlockState(pos.above());
                     BlockState below = level.getBlockState(pos.below());
-                    if (feet.isAir() && head.isAir() && below.isSolidRender(level, pos.below()) && feet.getFluidState().isEmpty()) {
+                    // Overworld: only where the game sees the player in a cave (otherwise a surface horde spawns)
+                    if (feet.isAir() && head.isAir() && below.isSolidRender(level, pos.below()) && feet.getFluidState().isEmpty()
+                            && (nether || CaveDetection.stageOne(level, pos) && CaveDetection.stageTwo(level, pos))) {
                         candidates.add(pos.immutable());
                     }
                 }
@@ -219,8 +225,7 @@ public class UndeadNightsCaveMeasurement {
             for (int distance : DISTANCES) {
                 List<Run> group = runs.stream().filter(r -> r.area().startsWith(kind) && r.distance() == distance).toList();
                 if (group.isEmpty()) continue;
-                long complete = group.stream().filter(r -> r.state() == CaveSpawnSearchTask.State.FOUND && !r.partial()).count();
-                long partial = group.stream().filter(Run::partial).count();
+                long found = group.stream().filter(r -> r.state() == CaveSpawnSearchTask.State.FOUND).count();
                 long failed = group.stream().filter(r -> r.state() != CaveSpawnSearchTask.State.FOUND).count();
                 List<Integer> ticks = group.stream().map(Run::ticks).sorted().toList();
                 List<Double> maxTick = group.stream().map(Run::maxTickMs).sorted().toList();
@@ -228,14 +233,18 @@ public class UndeadNightsCaveMeasurement {
                 int mobsChecked = group.stream().mapToInt(Run::mobsChecked).sum();
                 int mobsConnected = group.stream().mapToInt(Run::mobsConnected).sum();
                 double nearestMob = group.stream().mapToDouble(Run::minMobDistance).filter(d -> !Double.isNaN(d)).min().orElse(Double.NaN);
-                UndeadNights.LOGGER.info("CAVE-MEASURE {} distance {}: n={} complete={} partial={} failed={} | ticks median {} max {} (sprint median {} / max {} blocks)"
-                                + " | ms/tick median {} max {} | total ms median {} max {} | mobs connected {}/{} | nearest mob {} blocks",
-                        kind, distance, group.size(), complete, partial, failed,
+                List<Double> resultDistances = group.stream().map(Run::resultDistance).filter(d -> !Double.isNaN(d)).sorted().toList();
+                UndeadNights.LOGGER.info("CAVE-MEASURE {} distance {}: n={} found={} failed={} | ticks median {} max {} (sprint median {} / max {} blocks)"
+                                + " | ms/tick median {} max {} | total ms median {} max {} | mobs connected {}/{} | nearest mob {} blocks"
+                                + " | result distance min {} median {}",
+                        kind, distance, group.size(), found, failed,
                         median(ticks), ticks.get(ticks.size() - 1),
                         fmt(median(ticks) * SPRINT_BLOCKS_PER_TICK), fmt(ticks.get(ticks.size() - 1) * SPRINT_BLOCKS_PER_TICK),
                         fmt(medianD(maxTick)), fmt(maxTick.get(maxTick.size() - 1)),
                         fmt(medianD(total)), fmt(total.get(total.size() - 1)),
-                        mobsConnected, mobsChecked, fmt(nearestMob));
+                        mobsConnected, mobsChecked, fmt(nearestMob),
+                        resultDistances.isEmpty() ? "-" : fmt(resultDistances.get(0)),
+                        resultDistances.isEmpty() ? "-" : fmt(medianD(resultDistances)));
             }
         }
     }

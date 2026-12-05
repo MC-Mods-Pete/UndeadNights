@@ -34,8 +34,8 @@ public class HordeSpawner {
 
     /**
      * Ongoing tick-based cave spawn searches, one per player UUID.
-     * Each entry runs a few pathfinding attempts per server tick so the main thread
-     * is never blocked for more than a few milliseconds.
+     * Each entry goes on with its search for a time budget of a few milliseconds per server tick, so the main
+     * thread is never blocked for long.
      */
     public HashMap<UUID, CaveSpawnSearchTask> pendingCaveSearches = new HashMap<>();
 
@@ -50,11 +50,10 @@ public class HordeSpawner {
     public SpawnHordeResult spawnHorde(ServerLevel level, ServerPlayer player, RandomExtention randomSource) {
 
         // ── Cave spawn path: tick-based, non-blocking ────────────────────────────
-        // Pathfinding is spread across multiple ticks (8 attempts/tick, up to 80 total)
-        // so the server thread is never blocked for more than a few milliseconds.
-        // Player movement during the search (≤ 10 blocks in ~0.5 s) does not matter:
-        // • The spawn-position ring is centred on the player's position at task creation.
-        // • After spawning, the zombie calls setTarget(player) and navigates dynamically.
+        // The search (a flood fill over the walk nodes of a zombie, see CaveSpawnSearchTask) is spread across
+        // several ticks with a time budget per tick (at most 1 s, usually a few ticks), so the server thread is
+        // never blocked for more than a few milliseconds. The player moves on during the search: the distance is
+        // measured from the position at the start, after spawning the zombies navigate to the player dynamically.
         invalidHordeMobEntry = false;
         boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
 
@@ -84,16 +83,16 @@ public class HordeSpawner {
                     pendingCaveSearches.remove(uuid);
                     BlockPos cavePos = task.getResult();
                     if (MainConfig.getPrintDebugMessages()) {
-                        UndeadNights.LOGGER.info("Cave horde position found for player {} after {} attempts: {}",
-                                player.getName().getString(), task.getAttemptsDone(), cavePos);
+                        UndeadNights.LOGGER.info("Cave horde position found for player {} in {} ticks ({} nodes): {}",
+                                player.getName().getString(), task.getTicksDone(), task.getNodesVisited(), cavePos);
                     }
-                    return SpawnProcess.spawnHordeWithKnownCavePos(level, player, randomSource, cavePos);
+                    return SpawnProcess.spawnHordeWithKnownCavePos(level, player, randomSource, cavePos, task.getMobPositions());
                 }
                 case FAILED -> {
                     pendingCaveSearches.remove(uuid);
                     if (MainConfig.getPrintDebugMessages()) {
-                        UndeadNights.LOGGER.info("Cave horde search failed for player {} after {} attempts.",
-                                player.getName().getString(), task.getAttemptsDone());
+                        UndeadNights.LOGGER.info("Cave horde search failed for player {} after {} ticks ({} nodes).",
+                                player.getName().getString(), task.getTicksDone(), task.getNodesVisited());
                     }
                     return SpawnHordeResult.FAILED;
                 }
