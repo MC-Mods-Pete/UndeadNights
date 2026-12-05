@@ -164,6 +164,7 @@ public class MainConfig
 
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> HORDE_DIMENSIONS = BUILDER_SERVER
             .comment("Dimensions with horde nights, waves, random hordes and lure hordes, e.g. [\"minecraft:overworld\", \"minecraft:the_nether\"].")
+            .comment("Vanilla: minecraft:overworld, minecraft:the_nether, minecraft:the_end. Dimensions of other mods: their id (in game: type /execute in and look at the suggestions).")
             .comment("The horde nights follow the time of the Overworld. In dimensions with a ceiling (like the Nether) hordes always use the cave spawn search.")
             .comment("Default: [\"minecraft:overworld\"]")
             .defineList("hordeDimensions", List.of("minecraft:overworld"), o -> o instanceof String s && ResourceLocation.tryParse(s) != null);
