@@ -219,7 +219,7 @@ public class UndeadNightsCaveFieldTest {
                     Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
                     SpawnProcess.spawnHordeWithKnownCavePos(horde.level, horde.player, new RandomExtention(), horde.task.getResult(), horde.task.getMobPositions());
                     for (UUID uuid : state.spawnedHordeMobs) {
-                        if (!before.contains(uuid) && horde.level.getEntity(uuid) instanceof Mob mob) {
+                        if (!before.contains(uuid) && UndeadNightsGameTests.entity(horde.level, uuid) instanceof Mob mob) {
                             horde.mobs.add(mob);
                             horde.spawnedAt.add(mob.blockPosition());
                             horde.reachedAt.add(-1);

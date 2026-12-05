@@ -626,7 +626,7 @@ public class UndeadNightsDifficultyTests {
         BlockPos pos = player.blockPosition().offset(3, 0, 0);
         SpawnProcess.spawnHordeMob(level, new RandomExtention(), pos, player, new HordeConfig.MobSpawnData(mobId, 100, 1, 1, 0.0, extra, ""));
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof LivingEntity mob) {
+            if (!before.contains(uuid) && UndeadNightsGameTests.entity(level, uuid) instanceof LivingEntity mob) {
                 return mob;
             }
         }

@@ -31,6 +31,9 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -53,6 +56,7 @@ import net.petemc.undeadnights.world.spawner.HordeSpawner;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -94,10 +98,34 @@ public class UndeadNightsGameTests {
     /** Mod state of a batch that runs over several ticks. */
     private static TestEnv batchEnv;
 
+    // ---------------------------------------------------------------- entities by UUID
+
+    /**
+     * Entities that joined a level (EntityJoinLevelEvent, not cancelled), by UUID. level.getEntity only finds entities
+     * in chunks with loaded entities. A horde mob on the surface above a test may land in a chunk without them (where
+     * a test lies in the generated world changes with every new test), it is in the level all the same.
+     */
+    private static final Map<UUID, Entity> JOINED = new HashMap<>();
+
+    static {
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityJoinLevelEvent.class, event -> {
+            if (!event.getLevel().isClientSide()) JOINED.put(event.getEntity().getUUID(), event.getEntity());
+        });
+    }
+
+    /** The entity with the UUID in the level, also in a chunk without loaded entities; null if none or removed. */
+    static Entity entity(ServerLevel level, UUID uuid) {
+        Entity entity = level.getEntity(uuid);
+        if (entity != null) return entity;
+        Entity joined = JOINED.get(uuid);
+        return joined != null && !joined.isRemoved() && joined.level() == level ? joined : null;
+    }
+
     // ---------------------------------------------------------------- batch setup
 
     static void commonSetup(ServerLevel level) {
         MinecraftServer server = level.getServer();
+        JOINED.clear();
         server.setDifficulty(Difficulty.NORMAL, true);
         level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
@@ -290,7 +318,7 @@ public class UndeadNightsGameTests {
         List<Entity> mobs = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
             if (!before.contains(uuid)) {
-                Entity entity = level.getEntity(uuid);
+                Entity entity = entity(level, uuid);
                 check(entity != null, "spawned horde mob " + uuid + " is not in the level");
                 mobs.add(entity);
             }
@@ -908,7 +936,7 @@ public class UndeadNightsGameTests {
     static List<String> hordeOf(ServerLevel level, StateSaverAndLoader state, Set<UUID> before, ServerPlayer player) {
         List<String> ids = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob && mob.getTarget() == player) {
+            if (!before.contains(uuid) && entity(level, uuid) instanceof Mob mob && mob.getTarget() == player) {
                 ids.add(id(mob));
             }
         }
@@ -917,7 +945,7 @@ public class UndeadNightsGameTests {
 
     static void discardHordeMobs(ServerLevel level, StateSaverAndLoader state) {
         for (UUID uuid : List.copyOf(state.spawnedHordeMobs)) {
-            Entity entity = level.getEntity(uuid);
+            Entity entity = entity(level, uuid);
             if (entity != null) entity.discard();
         }
     }

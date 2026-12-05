@@ -109,7 +109,7 @@ public class UndeadNightsHordeMobTests {
         HordeConfig.MobSpawnData data = new HordeConfig.MobSpawnData(mobId, 100, 1, 1, trackingRange, "none", "");
         SpawnProcess.spawnHordeMob(level, new RandomExtention(), floor.at(0, 0, -3), player, data);
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob) return mob;
+            if (!before.contains(uuid) && UndeadNightsGameTests.entity(level, uuid) instanceof Mob mob) return mob;
         }
         throw new GameTestAssertException(mobId + " did not spawn");
     }
@@ -124,7 +124,7 @@ public class UndeadNightsHordeMobTests {
         check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "horde still pending after one tick");
         List<Mob> mobs = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob) mobs.add(mob);
+            if (!before.contains(uuid) && UndeadNightsGameTests.entity(level, uuid) instanceof Mob mob) mobs.add(mob);
         }
         return mobs;
     }

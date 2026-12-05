@@ -905,6 +905,7 @@ public class UndeadNightsBlockBreakingTests {
                 smashing.add(zombie(floor, ModEntities.ELITE_ZOMBIE.get(), ZOMBIE));
                 smashing.add((Zombie) hordeMob(level, state, player, floor, "minecraft:husk", "none"));
                 for (Zombie zombie : smashing) {
+                    zombie.setBaby(false); // a baby (horde husk, at random) only reaches the lower block
                     BlockPos pos = floor.at(ZOMBIE.getX(), ZOMBIE.getY(), ZOMBIE.getZ());
                     zombie.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
                     zombie.setTarget(player);

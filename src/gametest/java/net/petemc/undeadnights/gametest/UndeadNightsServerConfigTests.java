@@ -130,7 +130,7 @@ public class UndeadNightsServerConfigTests {
         check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "surface horde still pending after one tick");
         List<Mob> mobs = new ArrayList<>();
         for (UUID uuid : state.spawnedHordeMobs) {
-            if (!before.contains(uuid) && level.getEntity(uuid) instanceof Mob mob) mobs.add(mob);
+            if (!before.contains(uuid) && UndeadNightsGameTests.entity(level, uuid) instanceof Mob mob) mobs.add(mob);
         }
         return mobs;
     }

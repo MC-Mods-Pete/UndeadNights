@@ -606,7 +606,7 @@ public class UndeadNightsCaveTests {
                     check(horde.size() == 8, "horde in the cave: " + horde);
                     for (UUID uuid : state.spawnedHordeMobs) {
                         if (before.contains(uuid)) continue;
-                        Entity mob = level.getEntity(uuid);
+                        Entity mob = UndeadNightsGameTests.entity(level, uuid);
                         check(mob != null && cave.inRoom(mob.blockPosition()), "horde mob not in the cave: " + (mob == null ? null : mob.blockPosition()));
                         double d = horizontalDistance(mob.blockPosition(), player.blockPosition());
                         check(d >= DISTANCE * 0.5, "horde mob at " + mob.blockPosition() + " only " + d + " blocks from the player, not on a position of the search");
@@ -641,7 +641,7 @@ public class UndeadNightsCaveTests {
                     check(horde.size() == 3, "surface horde: " + horde);
                     for (UUID uuid : state.spawnedHordeMobs) {
                         if (before.contains(uuid)) continue;
-                        Entity mob = level.getEntity(uuid);
+                        Entity mob = UndeadNightsGameTests.entity(level, uuid);
                         check(mob != null && mob.getY() >= cave.roofTop().getY(), "surface horde mob not on the surface: " + (mob == null ? null : mob.blockPosition()));
                     }
                 } finally {
