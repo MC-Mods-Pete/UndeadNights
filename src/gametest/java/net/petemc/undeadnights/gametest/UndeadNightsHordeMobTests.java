@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
@@ -281,6 +282,64 @@ public class UndeadNightsHordeMobTests {
             check(climber.hasEffect(MobEffects.SLOW_FALLING) && climber.fallDistance == 0, "climbing horde mob: slow falling " + climber.hasEffect(MobEffects.SLOW_FALLING) + ", fall distance " + climber.fallDistance);
         }
         helper.succeed();
+    }
+
+    /**
+     * Only the mod's zombies and mobs of a horde climb: a vanilla zombie or zombified piglin outside a horde does not
+     * (they are in the horde_mobs tag, so before 2.4.0 every one of them climbed, e.g. zombified piglins in the
+     * Nether). With hordeMobsCanClimbEachOther off nothing climbs (the option was ignored before 2.4.0).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void onlyHordeMobsClimbAndOnlyWithTheOption(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        try (TestEnv env = new TestEnv(level.getServer());
+             TestFloor floor = TestFloor.above(helper)) {
+            StateSaverAndLoader state = env.freshState();
+
+            Zombie vanilla = climberIn(floor, EntityType.ZOMBIE, -6, null);
+            check(!pushedUp(vanilla), "a vanilla zombie outside a horde climbs");
+            Zombie piglin = climberIn(floor, EntityType.ZOMBIFIED_PIGLIN, -3, null);
+            check(!pushedUp(piglin), "a zombified piglin outside a horde climbs");
+            Zombie hordeVanilla = climberIn(floor, EntityType.ZOMBIE, 0, state);
+            check(pushedUp(hordeVanilla), "a vanilla zombie of a horde does not climb");
+            Zombie modZombie = climberIn(floor, ModEntities.HORDE_ZOMBIE.get(), 3, null);
+            check(pushedUp(modZombie), "a horde zombie outside a horde does not climb");
+        }
+
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordeMobs").addProperty("hordeMobsCanClimbEachOther", false);
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(difficulty);
+             TestFloor floor = TestFloor.above(helper)) {
+            StateSaverAndLoader state = env.freshState();
+            Zombie modZombie = climberIn(floor, ModEntities.HORDE_ZOMBIE.get(), -3, null);
+            check(!pushedUp(modZombie), "a horde zombie climbs with hordeMobsCanClimbEachOther off");
+            Zombie hordeVanilla = climberIn(floor, EntityType.ZOMBIE, 3, state);
+            check(!pushedUp(hordeVanilla), "a vanilla zombie of a horde climbs with hordeMobsCanClimbEachOther off");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A mob of the type at x (relative) with an elite zombie standing a bit beside it in it; with a state, the mob
+     * belongs to a horde (UUID in spawnedHordeMobs before it is added).
+     */
+    private static <T extends Zombie> T climberIn(TestFloor floor, EntityType<T> type, double x, StateSaverAndLoader hordeState) {
+        T climber = mob(floor, type, x, -4);
+        if (hordeState != null) {
+            hordeState.spawnedHordeMobs.add(climber.getUUID());
+        }
+        floor.level.addFreshEntity(climber);
+        floor.level.addFreshEntity(mob(floor, ModEntities.ELITE_ZOMBIE.get(), x + 0.05, -4));
+        return climber;
+    }
+
+    /** Runs the climbing check once in a tick where it is due and tells whether the mob was pushed up. */
+    private static boolean pushedUp(Zombie climber) {
+        climber.setDeltaMovement(Vec3.ZERO);
+        climber.removeEffect(MobEffects.SLOW_FALLING);
+        climber.tickCount = climber.getId() % 2;
+        ForgeEvents.onEntityTick(new LivingEvent.LivingTickEvent(climber));
+        return climber.getDeltaMovement().y > 0;
     }
 
     // ================================================================ commands

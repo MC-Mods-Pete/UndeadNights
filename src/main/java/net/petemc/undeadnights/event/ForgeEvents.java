@@ -160,7 +160,7 @@ public class ForgeEvents {
             BreakBlockGoal.smashPointedDripstone(zombie);
         }
 
-        if (BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(entity.getType()).is(ModTags.EntityTypes.HORDE_MOBS)) {
+        if (canClimbOnHordeMobs(entity)) {
             if ((entity.tickCount + entity.getId()) % HORDE_CLIMB_CHECK_INTERVAL != 0) {
                 return;
             }
@@ -198,6 +198,23 @@ public class ForgeEvents {
                 }
             }
         }
+    }
+
+    /**
+     * Whether the entity climbs on other mobs of the horde_mobs tag: only with hordeMobsCanClimbEachOther, only on the
+     * server, and only the mod's own zombies or mobs of a horde. Vanilla zombies, husks, zombified piglins etc.
+     * outside a horde do not climb.
+     */
+    public static boolean canClimbOnHordeMobs(Entity entity) {
+        if (entity.level().isClientSide()
+                || !BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(entity.getType()).is(ModTags.EntityTypes.HORDE_MOBS)) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isHordeMobsCanClimbEachOther())) {
+            return false;
+        }
+        return UndeadNights.MOD_ID.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace())
+                || UndeadNights.serverState.spawnedHordeMobs.contains(entity.getUUID());
     }
 
     @SubscribeEvent
