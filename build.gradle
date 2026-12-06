@@ -93,12 +93,6 @@ java {
 	targetCompatibility = JavaVersion.VERSION_17
 }
 
-jar {
-	from("LICENSE") {
-		rename { "${it}_${project.base.archivesName.get()}"}
-	}
-}
-
 // configure the maven publication
 publishing {
 	publications {
