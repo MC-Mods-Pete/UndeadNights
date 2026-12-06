@@ -2,6 +2,7 @@ package net.petemc.undeadnights.event;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -164,7 +165,7 @@ public class GameEvents {
             BreakBlockGoal.smashPointedDripstone(zombie);
         }
 
-        if (entity.getType().is(ModTags.EntityTypes.HORDE_MOBS)) {
+        if (canClimbOnHordeMobs(entity)) {
             if (entity instanceof BlockBreakingZombie blockBreakingZombie) {
                 if (blockBreakingZombie.isBreakingBlock()) {
                     return;
@@ -210,6 +211,23 @@ public class GameEvents {
                 }
             }
         }
+    }
+
+    /**
+     * Whether the entity climbs on other mobs of the horde_mobs tag: only with hordeMobsCanClimbEachOther, only on the
+     * server, and only the mod's own zombies or mobs of a horde. Vanilla zombies, husks, zombified piglins etc.
+     * outside a horde do not climb.
+     */
+    public static boolean canClimbOnHordeMobs(Entity entity) {
+        if (entity.level().isClientSide()
+                || !entity.getType().is(ModTags.EntityTypes.HORDE_MOBS)) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isHordeMobsCanClimbEachOther())) {
+            return false;
+        }
+        return UndeadNights.MOD_ID.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace())
+                || UndeadNights.serverState.spawnedHordeMobs.contains(entity.getUUID());
     }
 
     @SubscribeEvent
