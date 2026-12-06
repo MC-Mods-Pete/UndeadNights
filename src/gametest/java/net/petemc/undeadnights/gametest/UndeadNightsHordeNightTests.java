@@ -29,7 +29,9 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordeOf;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.hordesConfig;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.ints;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.removePlayer;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.runAsConsole;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.text;
 import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.tickAt;
 
 /**
@@ -188,6 +190,73 @@ public class UndeadNightsHordeNightTests {
                 }
             } finally {
                 cleanUp(level, time, stateRef[0], players);
+            }
+        });
+    }
+
+    /**
+     * /undeadnights days_counter set n sets the countdown (1 to daysBetweenHordeNights), set 1 makes the next night a
+     * horde night, reset sets it to daysBetweenHordeNights. Refused outside the range, during a horde night and during
+     * the grace period (the counter stays as it is).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void daysCounterCommandSetsTheCountdown(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        runTest(helper, () -> {
+            try (TestEnv env = nightEnv(level, n -> {})) {
+                StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                stateRef[0] = state;
+
+                String out = text(runAsConsole(level, "undeadnights days_counter set 3"));
+                check(state.getDaysCounter() == 3, "set 3: days counter " + state.getDaysCounter());
+                check(out.contains("Days counter set to 3 (max 3): the horde night comes in 3 nights."), "set 3: " + out);
+
+                out = text(runAsConsole(level, "undeadnights days_counter set 4"));
+                check(state.getDaysCounter() == 3, "set 4 above daysBetweenHordeNights: days counter " + state.getDaysCounter());
+                check(out.contains("from 1 to 3"), "set 4: " + out);
+                runAsConsole(level, "undeadnights days_counter set 0");
+                check(state.getDaysCounter() == 3, "set 0: days counter " + state.getDaysCounter());
+
+                out = text(runAsConsole(level, "undeadnights days_counter set 1"));
+                check(state.getDaysCounter() == 1 && out.contains("the next night is a horde night"), "set 1: days counter " + state.getDaysCounter() + ", " + out);
+                tickAt(level, 11999);
+                tickAt(level, 12000);
+                check(state.getHordeNight(), "no horde night after set 1 (days counter " + state.getDaysCounter() + ")");
+
+                int during = state.getDaysCounter();
+                out = text(runAsConsole(level, "undeadnights days_counter set 2"));
+                check(state.getDaysCounter() == during && out.contains("A horde night is running"), "set during the horde night: days counter " + state.getDaysCounter() + ", " + out);
+                discardHordeMobs(level, state);
+                tickAt(level, 22499);
+                tickAt(level, 22500); // morning
+                check(!state.getHordeNight(), "horde night not over in the morning");
+
+                state.setDaysCounter(1);
+                out = text(runAsConsole(level, "undeadnights days_counter reset"));
+                check(state.getDaysCounter() == 3 && out.contains("Days counter set to 3"), "reset: days counter " + state.getDaysCounter() + ", " + out);
+
+                state.setGracePeriod(2);
+                out = text(runAsConsole(level, "undeadnights days_counter set 2"));
+                check(state.getDaysCounter() == 3 && out.contains("grace period is still running (2 days left)"), "set during the grace period: days counter " + state.getDaysCounter() + ", " + out);
+                out = text(runAsConsole(level, "undeadnights days_counter reset"));
+                check(state.getDaysCounter() == 3 && out.contains("grace period"), "reset during the grace period: " + out);
+            } finally {
+                cleanUp(level, time, stateRef[0], List.of());
+            }
+        });
+    }
+
+    /** With chanceForHordeNight below 100 the command names the chance. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void daysCounterCommandNamesTheHordeNightChance(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        runTest(helper, () -> {
+            try (TestEnv env = nightEnv(level, n -> n.addProperty("chanceForHordeNight", 40))) {
+                StateSaverAndLoader state = stateBeforeTheHordeNight(env);
+                String out = text(runAsConsole(level, "undeadnights days_counter set 2"));
+                check(state.getDaysCounter() == 2 && out.contains("the horde night comes in 2 nights (chance 40 %)."), "set 2: " + out);
             }
         });
     }

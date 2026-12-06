@@ -140,6 +140,7 @@ public class ForgeEvents {
         new StatusCommand(event.getDispatcher());
         new SetDefaultHordeCommand(event.getDispatcher());
         new DifficultyLevelCommand(event.getDispatcher());
+        new DaysCounterCommand(event.getDispatcher());
 
         ConfigCommand.register(event.getDispatcher());
     }
