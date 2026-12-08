@@ -74,6 +74,14 @@ public class MainConfig
         return maxBlockLightLevelForMonsterSpawns;
     }
 
+    public static boolean getHordesAvoidBuiltBlocks() { return hordesAvoidBuiltBlocks; }
+
+    public static int getHordeMinDistanceToOtherPlayers() { return hordeMinDistanceToOtherPlayers; }
+
+    public static int getNoHordeSpawnRadiusAroundRespawnPoints() { return noHordeSpawnRadiusAroundRespawnPoints; }
+
+    public static int getNoHordeSpawnRadiusAroundWorldSpawn() { return noHordeSpawnRadiusAroundWorldSpawn; }
+
     public static boolean getHordeNightsDisableSleeping() {
         return hordeNightsDisableSleeping;
     }
@@ -209,6 +217,25 @@ public class MainConfig
             .comment("Maximum block light level so a monster can spawn | default: 0")
             .defineInRange("maxBlockLightLevelForMonsterSpawns", 0, 0, 256);
 
+    // Base protection: the following checks keep surface hordes (and stray horde zombies) away from the bases of the
+    // players. A rejected place does not cancel the horde: it tries other directions and then up to 24 blocks further
+    // away than distanceMax.
+    private static final ForgeConfigSpec.BooleanValue HORDES_AVOID_BUILT_BLOCKS = BUILDER_SERVER
+            .comment("If true, surface hordes don't spawn on blocks that players build with (block tag undeadnights:no_horde_spawns_on: planks, slabs, stairs, bricks, glass, wool, concrete, ...), e.g. not on the roof of a base | default: true")
+            .define("hordesAvoidBuiltBlocks", true);
+
+    private static final ForgeConfigSpec.IntValue HORDE_MIN_DISTANCE_TO_OTHER_PLAYERS = BUILDER_SERVER
+            .comment("Minimum horizontal distance in blocks between surface horde mobs and the other players (not the one the horde is for), 0 = off | default: 24")
+            .defineInRange("hordeMinDistanceToOtherPlayers", 24, 0, 256);
+
+    private static final ForgeConfigSpec.IntValue NO_HORDE_SPAWN_RADIUS_AROUND_RESPAWN_POINTS = BUILDER_SERVER
+            .comment("No surface horde mobs within this horizontal distance in blocks of the respawn point (bed, respawn anchor) of a player who is online, 0 = off. Keep it clearly below distanceMin | default: 0")
+            .defineInRange("noHordeSpawnRadiusAroundRespawnPoints", 0, 0, 256);
+
+    private static final ForgeConfigSpec.IntValue NO_HORDE_SPAWN_RADIUS_AROUND_WORLD_SPAWN = BUILDER_SERVER
+            .comment("No surface horde mobs within this horizontal distance in blocks of the world spawn (Overworld), 0 = off | default: 0")
+            .defineInRange("noHordeSpawnRadiusAroundWorldSpawn", 0, 0, 256);
+
     private static final ForgeConfigSpec.BooleanValue HORDE_NIGHTS_DISABLE_SLEEPING = BUILDER_SERVER
             .comment("If true, Players can't sleep through horde nights | default: true")
             .define("hordeNightsDisableSleeping", true);
@@ -300,6 +327,10 @@ public class MainConfig
     private static int caveSpawnDistance = 50;
     private static boolean blockLightLevelsInfluenceMonsterSpawns = false;
     private static int maxBlockLightLevelForMonsterSpawns = 0;
+    private static boolean hordesAvoidBuiltBlocks = true;
+    private static int hordeMinDistanceToOtherPlayers = 24;
+    private static int noHordeSpawnRadiusAroundRespawnPoints = 0;
+    private static int noHordeSpawnRadiusAroundWorldSpawn = 0;
     private static boolean hordeNightsDisableSleeping = true;
     private static boolean enableAutomaticDifficultyProgression = true;
     private static boolean dynamicScalingCountsWorldDays = true;
@@ -346,6 +377,10 @@ public class MainConfig
             caveSpawnDistance = CAVE_SPAWN_DISTANCE.get();
             blockLightLevelsInfluenceMonsterSpawns = BLOCK_LIGHT_LEVELS_INFLUENCE_MONSTER_SPAWNS.get();
             maxBlockLightLevelForMonsterSpawns = MAX_BLOCK_LIGHT_LEVEL_FOR_MONSTER_SPAWNS.get();
+            hordesAvoidBuiltBlocks = HORDES_AVOID_BUILT_BLOCKS.get();
+            hordeMinDistanceToOtherPlayers = HORDE_MIN_DISTANCE_TO_OTHER_PLAYERS.get();
+            noHordeSpawnRadiusAroundRespawnPoints = NO_HORDE_SPAWN_RADIUS_AROUND_RESPAWN_POINTS.get();
+            noHordeSpawnRadiusAroundWorldSpawn = NO_HORDE_SPAWN_RADIUS_AROUND_WORLD_SPAWN.get();
             hordeNightsDisableSleeping = HORDE_NIGHTS_DISABLE_SLEEPING.get();
             enableAutomaticDifficultyProgression = ENABLE_AUTOMATIC_DIFFICULTY_PROGRESSION.get();
             dynamicScalingCountsWorldDays = DYNAMIC_SCALING_COUNTS_WORLD_DAYS.get();

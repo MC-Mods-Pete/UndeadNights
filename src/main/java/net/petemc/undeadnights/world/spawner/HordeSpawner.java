@@ -457,7 +457,8 @@ public class HordeSpawner {
                     // stray horde zombies only in the Overworld
                     for (ServerPlayer player : level.getPlayers(LivingEntity::isAlive)) {
                         BlockPos pos = SpawnLocationFinder.getBlockPosWithDistance(player.blockPosition(), level, MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
-                        if (!SpawnLocationFinder.checkSpawnLocation(level, pos.getX(), pos.getY() - 1, pos.getZ())) {
+                        if (!SpawnLocationFinder.checkSpawnLocation(level, pos.getX(), pos.getY() - 1, pos.getZ())
+                                || SpawnLocationFinder.isProtectedFromHordes(level, pos, player)) {
                             // Bad spawn location for this player – skip them, but still try remaining players.
                             if (MainConfig.getPrintDebugMessages()) {
                                 UndeadNights.LOGGER.info("Stray zombie spawn check failed for player {}, skipping.", player.getName().getString());

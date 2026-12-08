@@ -163,7 +163,9 @@ public class SpawnProcess {
         double z = 0;
         double d = 0;
 
-        for (int i= 0; i < maxChecks; i++) {
+        // tries rejected by the light or the base protection: then the horde tries further away (FURTHER_OUT_CHECKS)
+        int protectedRejections = 0;
+        for (int i = 0; (i < maxChecks) || ((caveOverridePos == null) && (protectedRejections > 0) && (i < maxChecks + FURTHER_OUT_CHECKS)); i++) {
 
             // ── Pre-computed cave position (from CaveSpawnSearchTask) ─────────────
             if (caveOverridePos != null) {
@@ -189,7 +191,12 @@ public class SpawnProcess {
                 // ── Original position-finding logic (surface / fallback) ──────────
                 // for the given min/max distance, calculate the x and z coordinates deltas
                 if (d == 0) {
-                    d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
+                    if (i < maxChecks) {
+                        d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
+                    } else {
+                        // all places at the normal distance were rejected, among them protected ones (a base)
+                        d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMax() + 1, MainConfig.getDistanceMax() + FURTHER_OUT_DISTANCE);
+                    }
                     x = randomSource.nextIntBetweenInclusive(0, (int) d);
                     if (x == 0) {
                         z = d;
@@ -225,6 +232,17 @@ public class SpawnProcess {
                     }
                     // check the top block itself (water, leaves, ...), not the block below it
                     foundHordeSpawnLocation = SpawnLocationFinder.checkSpawnLocation(level, possibleSpawnLocation.getX(), possibleSpawnLocation.getY(), possibleSpawnLocation.getZ());
+                    if (!foundHordeSpawnLocation) {
+                        if (SpawnLocationFinder.isTooBrightForHordes(level, possibleSpawnLocation)) {
+                            protectedRejections++;
+                        }
+                    } else if (SpawnLocationFinder.isProtectedFromHordes(level, possibleSpawnLocation.above(), player)) {
+                        if (MainConfig.getPrintDebugMessages()) {
+                            UndeadNights.LOGGER.info("Horde spawn location {} for player {} is protected (base protection).", possibleSpawnLocation, player.getName().getString());
+                        }
+                        foundHordeSpawnLocation = false;
+                        protectedRejections++;
+                    }
                 }
 
                 if (!foundHordeSpawnLocation) {
@@ -409,6 +427,8 @@ public class SpawnProcess {
                 UndeadNights.LOGGER.info("Spawn cap reached, {} Horde Zombies are already loaded into this world.", MainConfig.getHordeMobsSpawnCap());
                 return HordeSpawner.SpawnHordeResult.FAILED;
             }
+            // a place without a single mob: all positions around it were too bright or protected
+            protectedRejections++;
         } // <---
         if (spawnCounter == 0) {
             UndeadNights.LOGGER.info("Failed to spawn a horde.");
@@ -435,6 +455,13 @@ public class SpawnProcess {
         return hordeSizeScale;
     }
 
+    /**
+     * Additional tries for a surface horde if the normal ones found no place and the light or the base protection
+     * rejected some of them: further away than distanceMax, up to FURTHER_OUT_DISTANCE blocks.
+     */
+    static final int FURTHER_OUT_CHECKS = 15;
+    static final int FURTHER_OUT_DISTANCE = 24;
+
     /** Positions a single horde mob tries before it is left out (e.g. because all of them are too bright). */
     static final int MOB_POSITION_ATTEMPTS = 20;
 
@@ -453,6 +480,14 @@ public class SpawnProcess {
             return free != null ? free : hordePos;
         }
         return SpawnLocationFinder.findNearbySurfaceSpawnPosition(level, hordePos, randomSource, false);
+    }
+
+    /** The single mob can stand at this position: dark enough (if checked) and not protected (if checked). */
+    private static boolean isMobPositionAllowed(ServerLevel level, BlockPos pos, Player player, boolean checkLight, boolean checkBaseProtection) {
+        if (checkLight && !SpawnLocationFinder.isDarkEnoughToSpawn(level, pos)) {
+            return false;
+        }
+        return !checkBaseProtection || !SpawnLocationFinder.isProtectedFromHordes(level, pos, player);
     }
 
     // spawn a single horde mob at the given location
@@ -498,19 +533,21 @@ public class SpawnProcess {
             return entityX;
         });
 
-        if (entity instanceof Monster) {
-            if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-                // a position that is too bright is not the end of this mob: it tries other positions near the
-                // horde position first
-                int attempts = 1;
-                while (!SpawnLocationFinder.isDarkEnoughToSpawn(level, pos) && (attempts < MOB_POSITION_ATTEMPTS)) {
-                    pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
-                    attempts++;
-                }
-                if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, pos)) {
-                    UndeadNights.LOGGER.info("Horde mob {} can't spawn here, it's not dark enough!", mobSpawnData.mobId());
-                    return -1;
-                }
+        boolean checkLight = (entity instanceof Monster) && MainConfig.getBlockLightLevelsInfluenceMonsterSpawns();
+        boolean checkBaseProtection = !playerInCave;
+        if (checkLight || checkBaseProtection) {
+            // a position that is too bright or protected (base protection) is not the end of this mob: it tries other
+            // positions near the horde position first
+            int attempts = 1;
+            while (!isMobPositionAllowed(level, pos, player, checkLight, checkBaseProtection) && (attempts < MOB_POSITION_ATTEMPTS)) {
+                pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
+                attempts++;
+            }
+            if (!isMobPositionAllowed(level, pos, player, checkLight, checkBaseProtection)) {
+                UndeadNights.LOGGER.info("Horde mob {} can't spawn here, it's not dark enough or a protected place!", mobSpawnData.mobId());
+                return -1;
+            }
+            if ((entity != null) && !pos.equals(finalPos)) {
                 entity.moveTo(pos.getX(), pos.getY(), pos.getZ(), entity.getYRot(), entity.getXRot());
             }
         }
