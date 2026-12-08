@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"minVersion": "0.7",
+	"package": "net.petemc.undeadnights.gametest.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"JoinedEntitiesMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
