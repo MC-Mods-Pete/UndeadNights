@@ -244,15 +244,26 @@ public class GameEvents {
         if (event.getEntity().level().isClientSide() || !(event.getEntity() instanceof ServerPlayer serverPlayer)) {
             return;
         }
-        if (event.getEffectInstance().is(ModEffects.STRONG_LURE_HORDE)) {
+        boolean strongLure = event.getEffectInstance().is(ModEffects.STRONG_LURE_HORDE);
+        if (strongLure && serverPlayer.hasEffect(ModEffects.LURE_HORDE)) {
             // the Strong Lure Horde effect replaces the normal Lure Horde effect
-            if (serverPlayer.hasEffect(ModEffects.LURE_HORDE)) {
-                serverPlayer.removeEffect(ModEffects.LURE_HORDE);
-            }
-            // every new Strong Lure Horde effect may trigger a horde and an immediate lure search again
+            serverPlayer.removeEffect(ModEffects.LURE_HORDE);
+        }
+        if (strongLure || event.getEffectInstance().is(ModEffects.LURE_HORDE)) {
+            // every new (Strong) Lure Horde effect may trigger a horde and an immediate lure search again;
+            // it counts as one from a potion, a kill marks its effect afterwards (LivingEntityMixin)
             if (serverPlayer instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
                 hordeLurePlayer.undeadnights_setHordeLureEffect(false);
+                hordeLurePlayer.undeadnights_setLureEffectFromKill(false);
             }
+        }
+    }
+
+    /** The cooldown of the Lure Horde effect survives death and returning from the End. */
+    @SubscribeEvent
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        if ((event.getEntity() instanceof UndeadNightsExtendedPlayer newPlayer) && (event.getOriginal() instanceof UndeadNightsExtendedPlayer old)) {
+            newPlayer.undeadnights_setLureHordeCooldownUntil(old.undeadnights_getLureHordeCooldownUntil());
         }
     }
 

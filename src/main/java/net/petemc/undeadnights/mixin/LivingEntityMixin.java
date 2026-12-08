@@ -44,6 +44,11 @@ public class LivingEntityMixin
                                 hordeLurePlayer.undeadnights_setHordeLureEffect(false);
                             }
                             player.addEffect(new MobEffectInstance(ModEffects.LURE_HORDE, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 20, 0));
+                            // mark the effect as one from a kill (for lureHordeCooldown) only after addEffect,
+                            // GameEvents.onMobEffectAdded marks every new lure effect as one from a potion
+                            if (player instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
+                                hordeLurePlayer.undeadnights_setLureEffectFromKill(true);
+                            }
                         }
                     }
                 }

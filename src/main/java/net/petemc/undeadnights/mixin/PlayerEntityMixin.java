@@ -18,6 +18,10 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
     @Unique
     private boolean hasHordeLureEffect = false;
     @Unique
+    private boolean lureEffectFromKill = false;
+    @Unique
+    private long lureHordeCooldownUntil = 0L;
+    @Unique
     private boolean isInCave = false;
     @Unique
     private boolean isInCaveStageOne = false;
@@ -40,6 +44,26 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
     @Override
     public boolean undeadnights_hasHordeLureEffect() {
         return hasHordeLureEffect;
+    }
+
+    @Override
+    public void undeadnights_setLureEffectFromKill(boolean lureEffectFromKill) {
+        this.lureEffectFromKill = lureEffectFromKill;
+    }
+
+    @Override
+    public boolean undeadnights_isLureEffectFromKill() {
+        return lureEffectFromKill;
+    }
+
+    @Override
+    public void undeadnights_setLureHordeCooldownUntil(long gameTime) {
+        lureHordeCooldownUntil = gameTime;
+    }
+
+    @Override
+    public long undeadnights_getLureHordeCooldownUntil() {
+        return lureHordeCooldownUntil;
     }
 
     @Override
@@ -111,10 +135,14 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void injectToReadNbt(CompoundTag nbt, CallbackInfo ci) {
         this.isInCave = nbt.getBoolean("undeadnights_is_player_in_cave");
+        this.lureEffectFromKill = nbt.getBoolean("undeadnights_lure_effect_from_kill");
+        this.lureHordeCooldownUntil = nbt.getLong("undeadnights_lure_horde_cooldown_until");
     }
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void injectToWriteNbt(CompoundTag nbt, CallbackInfo ci) {
         nbt.putBoolean("undeadnights_is_player_in_cave", this.isInCave);
+        nbt.putBoolean("undeadnights_lure_effect_from_kill", this.lureEffectFromKill);
+        nbt.putLong("undeadnights_lure_horde_cooldown_until", this.lureHordeCooldownUntil);
     }
 }
