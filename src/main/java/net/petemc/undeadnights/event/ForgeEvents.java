@@ -231,14 +231,17 @@ public class ForgeEvents {
         if (event.getEntity().level().isClientSide() || !(event.getEntity() instanceof ServerPlayer serverPlayer)) {
             return;
         }
-        if (event.getEffectInstance().getEffect() == ModEffects.STRONG_LURE_HORDE.get()) {
+        boolean strongLure = event.getEffectInstance().getEffect() == ModEffects.STRONG_LURE_HORDE.get();
+        if (strongLure && serverPlayer.hasEffect(ModEffects.LURE_HORDE.get())) {
             // the Strong Lure Horde effect replaces the normal Lure Horde effect
-            if (serverPlayer.hasEffect(ModEffects.LURE_HORDE.get())) {
-                serverPlayer.removeEffect(ModEffects.LURE_HORDE.get());
-            }
-            // every new Strong Lure Horde effect may trigger a horde and an immediate lure search again
+            serverPlayer.removeEffect(ModEffects.LURE_HORDE.get());
+        }
+        if (strongLure || (event.getEffectInstance().getEffect() == ModEffects.LURE_HORDE.get())) {
+            // every new (Strong) Lure Horde effect may trigger a horde and an immediate lure search again;
+            // it counts as one from a potion, a kill marks its effect afterwards (LivingEntityMixin)
             if (serverPlayer instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
                 hordeLurePlayer.undeadnights_setHordeLureEffect(false);
+                hordeLurePlayer.undeadnights_setLureEffectFromKill(false);
             }
         }
     }

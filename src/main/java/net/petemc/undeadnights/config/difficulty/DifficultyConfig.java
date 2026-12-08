@@ -11,7 +11,7 @@ import java.util.List;
 
 public class DifficultyConfig {
     // the version of the difficulty config file. This is used to determine if the file needs to be updated to a new version.
-    private static final int CURRENT_DIFFICULTY_CONFIG_VERSION = 2;
+    private static final int CURRENT_DIFFICULTY_CONFIG_VERSION = 3;
     public static int getCurrentDifficultyConfigVersion() {
         return CURRENT_DIFFICULTY_CONFIG_VERSION; }
 
@@ -97,7 +97,8 @@ public class DifficultyConfig {
                             60,
                             true,
                             0.2,
-                            true));
+                            true,
+                            600));
 
     // Getter and setter functions
     public List<DifficultyLevel> getDifficultyLevels() { return difficultyLevels; }
@@ -239,6 +240,7 @@ public class DifficultyConfig {
         difficultySettingsLureEffect.addProperty("lureHordeEffectSpawnsHorde", lureEffectValues.isLureHordeEffectSpawnsHorde());
         difficultySettingsLureEffect.addProperty("chanceForLureEffectToSpawnHorde", lureEffectValues.getChanceForLureEffectToSpawnHorde());
         difficultySettingsLureEffect.addProperty("strongLureHordeEffectSpawnsHorde", lureEffectValues.isStrongLureHordeEffectSpawnsHorde());
+        difficultySettingsLureEffect.addProperty("lureHordeCooldown", lureEffectValues.getLureHordeCooldown());
         difficultyLevel.add("difficultySettingsLureEffect", difficultySettingsLureEffect);
         difficultyLevelArray.add(difficultyLevel);
 

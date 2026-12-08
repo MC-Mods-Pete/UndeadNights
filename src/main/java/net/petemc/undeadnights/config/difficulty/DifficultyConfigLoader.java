@@ -348,6 +348,7 @@ public class DifficultyConfigLoader {
                         settingsLureEffect.setLureHordeEffectSpawnsHorde(settingsLureEffect.isLureHordeEffectSpawnsHorde() == null ? lowerSettingsLureEffect.isLureHordeEffectSpawnsHorde() : settingsLureEffect.isLureHordeEffectSpawnsHorde());
                         settingsLureEffect.setChanceForLureEffectToSpawnHorde(settingsLureEffect.getChanceForLureEffectToSpawnHorde() == null ? lowerSettingsLureEffect.getChanceForLureEffectToSpawnHorde() : settingsLureEffect.getChanceForLureEffectToSpawnHorde());
                         settingsLureEffect.setStrongLureHordeEffectSpawnsHorde(settingsLureEffect.isStrongLureHordeEffectSpawnsHorde() == null ? lowerSettingsLureEffect.isStrongLureHordeEffectSpawnsHorde() : settingsLureEffect.isStrongLureHordeEffectSpawnsHorde());
+                        settingsLureEffect.setLureHordeCooldown(settingsLureEffect.getLureHordeCooldown() == null ? lowerSettingsLureEffect.getLureHordeCooldown() : settingsLureEffect.getLureHordeCooldown());
                     }
                 }
             }

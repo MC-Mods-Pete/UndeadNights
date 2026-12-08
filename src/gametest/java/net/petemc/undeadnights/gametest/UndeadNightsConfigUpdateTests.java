@@ -113,6 +113,44 @@ public class UndeadNightsConfigUpdateTests {
         helper.succeed();
     }
 
+    /**
+     * A difficulty config of version 2 (before lureHordeCooldown): on server start the first level gets
+     * lureHordeCooldown with its default 600, a second level that sets its own value keeps it, a third one inherits it.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void difficultyConfigOfVersionTwoGetsTheLureHordeCooldown(GameTestHelper helper) {
+        JsonObject old = TestEnv.defaultDifficulty();
+        old.addProperty("difficultyConfigVersion", 2);
+        JsonObject first = TestEnv.level(old, 0);
+        check(first.getAsJsonObject("difficultySettingsLureEffect").remove("lureHordeCooldown") != null, "test setup: no lureHordeCooldown in the defaults");
+        JsonArray levels = old.getAsJsonArray("difficultyLevels");
+        JsonObject second = JsonParser.parseString("""
+                {"difficultyName": "Hard", "minStartDay": 10, "maxStartDay": 20, "chanceForDifficultyLevelSwitch": 50,
+                 "difficultySettingsLureEffect": {"lureHordeCooldown": 120}}""").getAsJsonObject();
+        JsonObject third = JsonParser.parseString("""
+                {"difficultyName": "Harder", "minStartDay": 30, "maxStartDay": 40, "chanceForDifficultyLevelSwitch": 50}""").getAsJsonObject();
+        levels.add(second);
+        levels.add(third);
+
+        try (TestEnv env = new TestEnv(helper.getLevel().getServer()).difficulty(old)) {
+            check(!DifficultyConfigLoader.getReadingConfigFailed(), "difficulty config of version 2 not readable: " + DifficultyConfigLoader.getErrorMessage());
+            check(level(0).getDifficultySettingsLureEffect().getLureHordeCooldown() == 600, "first level in game before the update: " + level(0).getDifficultySettingsLureEffect().getLureHordeCooldown());
+            startServer(env);
+            JsonObject updated = readJson(TestEnv.DIFFICULTY_FILE);
+            check(updated.get("difficultyConfigVersion").getAsInt() == VERSION, "version not updated: " + updated.get("difficultyConfigVersion"));
+            JsonArray updatedLevels = updated.getAsJsonArray("difficultyLevels");
+            JsonObject firstLure = updatedLevels.get(0).getAsJsonObject().getAsJsonObject("difficultySettingsLureEffect");
+            check(firstLure.has("lureHordeCooldown") && firstLure.get("lureHordeCooldown").getAsInt() == 600, "lureHordeCooldown not added to the first level with 600: " + firstLure.get("lureHordeCooldown"));
+            check(updatedLevels.get(1).equals(second) && updatedLevels.get(2).equals(third), "second or third level was changed");
+
+            env.difficulty(TestEnv.read(TestEnv.DIFFICULTY_FILE));
+            check(level(0).getDifficultySettingsLureEffect().getLureHordeCooldown() == 600, "first level in game: " + level(0).getDifficultySettingsLureEffect().getLureHordeCooldown());
+            check(level(1).getDifficultySettingsLureEffect().getLureHordeCooldown() == 120, "second level in game: " + level(1).getDifficultySettingsLureEffect().getLureHordeCooldown());
+            check(level(2).getDifficultySettingsLureEffect().getLureHordeCooldown() == 120, "third level does not inherit from the second: " + level(2).getDifficultySettingsLureEffect().getLureHordeCooldown());
+        }
+        helper.succeed();
+    }
+
     /** A difficulty config of the current version keeps all its values on server start, nothing is added. */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void currentDifficultyConfigIsKeptOnServerStart(GameTestHelper helper) {
