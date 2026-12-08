@@ -1,21 +1,24 @@
 package net.petemc.undeadnights.sound;
 
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.petemc.undeadnights.UndeadNights;
 
-public class UndeadNightsSounds {
+import java.util.function.Supplier;
 
-    public static final SoundEvent HORDE_SCREAM = registerSoundEvent("horde_scream");
+public class UndeadNightsSounds {
+    private static final SoundEvent HORDE_SCREAM_EVENT = registerSoundEvent("horde_scream");
+
+    public static final Supplier<SoundEvent> HORDE_SCREAM = () -> HORDE_SCREAM_EVENT;
 
     private static SoundEvent registerSoundEvent(String name) {
-        Identifier id = Identifier.of(UndeadNights.MOD_ID, name);
-        return Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(UndeadNights.MOD_ID, name);
+        return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
     }
 
     public static void registerSounds() {
-        UndeadNights.LOGGER.info("Registering Sounds for " + UndeadNights.MOD_ID);
+        UndeadNights.LOGGER.info("Registering sounds for {}", UndeadNights.MOD_ID);
     }
 }

@@ -11,8 +11,8 @@ public class UndeadNightsClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		EntityRendererRegistry.register(ModEntities.HORDE_ZOMBIE, HordeZombieRenderer::new);
-		EntityRendererRegistry.register(ModEntities.DEMOLITION_ZOMBIE, DemolitionZombieRenderer::new);
-		EntityRendererRegistry.register(ModEntities.ELITE_ZOMBIE, EliteZombieRenderer::new);
+		EntityRendererRegistry.register(ModEntities.HORDE_ZOMBIE.get(), HordeZombieRenderer::new);
+		EntityRendererRegistry.register(ModEntities.DEMOLITION_ZOMBIE.get(), DemolitionZombieRenderer::new);
+		EntityRendererRegistry.register(ModEntities.ELITE_ZOMBIE.get(), EliteZombieRenderer::new);
 	}
 }

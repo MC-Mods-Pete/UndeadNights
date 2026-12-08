@@ -7,7 +7,7 @@ public class RandomExtention extends Random {
         return this.nextInt(max - min + 1) + min;
     }
 
-    public int nextIntBetweenInclusive(int min, int max) {
+    public int nextIntBetweenInclusive (int min, int max) {
         return this.nextInt(max - min + 1) + min;
     }
 }
