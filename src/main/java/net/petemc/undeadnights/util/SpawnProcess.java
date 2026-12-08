@@ -435,6 +435,26 @@ public class SpawnProcess {
         return hordeSizeScale;
     }
 
+    /** Positions a single horde mob tries before it is left out (e.g. because all of them are too bright). */
+    static final int MOB_POSITION_ATTEMPTS = 20;
+
+    /**
+     * A position for a single mob of the horde at hordePos: in a cave one of the positions of the cave search (or a
+     * free position near hordePos), on the surface the top of a column up to 4 blocks away.
+     */
+    private static BlockPos mobSpawnPosition(ServerLevel level, BlockPos hordePos, RandomExtention randomSource, boolean playerInCave) {
+        if (playerInCave) {
+            if (!caveMobPositions.isEmpty()) {
+                // positions of the search: connected with the player (a random position around the cave
+                // position may be in another cave or behind a wall)
+                return caveMobPositions.get(randomSource.nextInt(caveMobPositions.size()));
+            }
+            BlockPos free = SpawnLocationFinder.findSpawnablePosition(level, hordePos, 8, 5);
+            return free != null ? free : hordePos;
+        }
+        return SpawnLocationFinder.findNearbySurfaceSpawnPosition(level, hordePos, randomSource, false);
+    }
+
     // spawn a single horde mob at the given location
     public static int spawnHordeMob(ServerLevel level, RandomExtention randomSource, BlockPos pos, Player player, HordeConfig.MobSpawnData mobSpawnData) {
         // Local flag – must not be the static field (which would corrupt subsequent calls).
@@ -464,30 +484,15 @@ public class SpawnProcess {
         }
 
         boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
-
-        if (playerInCave) {
-            if (MainConfig.getPrintDebugMessages()) {
-                UndeadNights.LOGGER.info("Player {} is in cave, attempting to spawn horde mob in cave.", player.getName().getString());
-            }
-            if (!caveMobPositions.isEmpty()) {
-                // positions of the search: connected with the player (a random position around the cave
-                // position may be in another cave or behind a wall)
-                pos = caveMobPositions.get(randomSource.nextInt(caveMobPositions.size()));
-            } else {
-                pos = SpawnLocationFinder.findSpawnablePosition(level, pos, 8, 5);
-            }
-        } else {
-            if (MainConfig.getPrintDebugMessages()) {
-                UndeadNights.LOGGER.info("Player {} is not in cave, attempting to spawn horde mob on surface.", player.getName().getString());
-            }
-            pos = SpawnLocationFinder.findNearbySurfaceSpawnPosition(level, pos, randomSource, playerInCave);
+        if (MainConfig.getPrintDebugMessages()) {
+            UndeadNights.LOGGER.info(playerInCave ? "Player {} is in cave, attempting to spawn horde mob in cave."
+                    : "Player {} is not in cave, attempting to spawn horde mob on surface.", player.getName().getString());
         }
+        BlockPos hordePos = pos;
+        pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
 
         Double trackingRange = mobSpawnData.trackingRange() != 0.0 ? mobSpawnData.trackingRange() : UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsTrackingRange();
         BlockPos finalPos = pos;
-        if (MainConfig.getPrintDebugMessages()) {
-            UndeadNights.LOGGER.info("Spawning horde mob {} at position {}, {}, {} with TrackingRange: {}", mobSpawnData.mobId(), finalPos.getX(), finalPos.getY(), finalPos.getZ(), trackingRange);
-        }
         Entity entity = EntityType.loadEntityRecursive(nbtCompound, level, entityX -> {
             entityX.moveTo(finalPos.getX(),finalPos.getY(),finalPos.getZ(), entityX.getYRot(), entityX.getXRot());
             return entityX;
@@ -495,11 +500,22 @@ public class SpawnProcess {
 
         if (entity instanceof Monster) {
             if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-                if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, new BlockPos(pos.getX(), pos.getY(), pos.getZ()))) {
+                // a position that is too bright is not the end of this mob: it tries other positions near the
+                // horde position first
+                int attempts = 1;
+                while (!SpawnLocationFinder.isDarkEnoughToSpawn(level, pos) && (attempts < MOB_POSITION_ATTEMPTS)) {
+                    pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
+                    attempts++;
+                }
+                if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, pos)) {
                     UndeadNights.LOGGER.info("Horde mob {} can't spawn here, it's not dark enough!", mobSpawnData.mobId());
                     return -1;
                 }
+                entity.moveTo(pos.getX(), pos.getY(), pos.getZ(), entity.getYRot(), entity.getXRot());
             }
+        }
+        if (MainConfig.getPrintDebugMessages()) {
+            UndeadNights.LOGGER.info("Spawning horde mob {} at position {}, {}, {} with TrackingRange: {}", mobSpawnData.mobId(), pos.getX(), pos.getY(), pos.getZ(), trackingRange);
         }
 
         if (entity instanceof DemolitionZombieEntity demolitionZombie) {

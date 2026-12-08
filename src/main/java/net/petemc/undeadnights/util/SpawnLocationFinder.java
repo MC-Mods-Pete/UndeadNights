@@ -57,7 +57,8 @@ public class SpawnLocationFinder {
             notLeaves = !(blockState.getBlock() instanceof LeavesBlock);
         }
         if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-            darkEnough = isDarkEnoughToSpawn(level, mutable);
+            // the light where the mobs stand, above the top block: a solid block itself always has block light 0
+            darkEnough = isDarkEnoughToSpawn(level, mutable.above());
         }
 
         return doesNotBlockMovement && notLeaves && notWater && darkEnough;
