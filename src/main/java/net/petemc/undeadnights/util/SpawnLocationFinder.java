@@ -2,6 +2,7 @@ package net.petemc.undeadnights.util;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
@@ -62,6 +63,56 @@ public class SpawnLocationFinder {
         }
 
         return doesNotBlockMovement && notLeaves && notWater && darkEnough;
+    }
+
+    /** True if the block light option keeps horde mobs away from this top block (measured above it, where they stand). */
+    public static boolean isTooBrightForHordes(ServerLevel level, BlockPos topBlock) {
+        return MainConfig.getBlockLightLevelsInfluenceMonsterSpawns() && !isDarkEnoughToSpawn(level, topBlock.above());
+    }
+
+    /**
+     * True if a surface horde mob must not spawn at this feet position because of the base protection: standing on a
+     * built block (tag undeadnights:no_horde_spawns_on, option hordesAvoidBuiltBlocks), too close to another player
+     * than hordePlayer (hordeMinDistanceToOtherPlayers), to the respawn point of a player who is online
+     * (noHordeSpawnRadiusAroundRespawnPoints) or to the world spawn (noHordeSpawnRadiusAroundWorldSpawn). All
+     * distances are horizontal, a base can be high or deep.
+     */
+    public static boolean isProtectedFromHordes(ServerLevel level, BlockPos feetPos, @org.jetbrains.annotations.Nullable Player hordePlayer) {
+        if (MainConfig.getHordesAvoidBuiltBlocks() && level.getBlockState(feetPos.below()).is(ModTags.Blocks.NO_HORDE_SPAWNS_ON)) {
+            return true;
+        }
+        int playerDistance = MainConfig.getHordeMinDistanceToOtherPlayers();
+        if (playerDistance > 0) {
+            for (Player other : level.players()) {
+                if ((other != hordePlayer) && !other.isSpectator()
+                        && isWithin(feetPos, other.getX(), other.getZ(), playerDistance)) {
+                    return true;
+                }
+            }
+        }
+        int respawnRadius = MainConfig.getNoHordeSpawnRadiusAroundRespawnPoints();
+        if (respawnRadius > 0) {
+            for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+                BlockPos respawn = player.getRespawnPosition();
+                if ((respawn != null) && player.getRespawnDimension().equals(level.dimension())
+                        && isWithin(feetPos, respawn.getX() + 0.5, respawn.getZ() + 0.5, respawnRadius)) {
+                    return true;
+                }
+            }
+        }
+        int worldSpawnRadius = MainConfig.getNoHordeSpawnRadiusAroundWorldSpawn();
+        if ((worldSpawnRadius > 0) && level.dimension().equals(Level.OVERWORLD)) {
+            BlockPos spawn = level.getSharedSpawnPos();
+            return isWithin(feetPos, spawn.getX() + 0.5, spawn.getZ() + 0.5, worldSpawnRadius);
+        }
+        return false;
+    }
+
+    /** Horizontal distance between the middle of the block and the point is less than the radius. */
+    private static boolean isWithin(BlockPos pos, double x, double z, int radius) {
+        double dx = pos.getX() + 0.5 - x;
+        double dz = pos.getZ() + 0.5 - z;
+        return (dx * dx + dz * dz) < ((double) radius * radius);
     }
 
     public static BlockPos getBlockPosWithDistance(BlockPos pos, Level level, int distanceMin, int distanceMax) {
