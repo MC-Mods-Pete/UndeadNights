@@ -32,9 +32,13 @@ import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
 
 /**
  * Block light and surface hordes (blockLightLevelsInfluenceMonsterSpawns) with real light: torches on the test floor,
- * the test waits until the light engine (own thread) has spread their light. A synchronous test can not do this, so
- * the test has its own batch. Before it ends it removes the torches and waits until the light is gone again, the light
- * would reach the floors of the tests of later batches otherwise.
+ * the test waits until the light engine (own thread) has spread their light over the whole floor. Waiting only until
+ * single places are lit is not enough: the engine works section by section, other parts of the floor may still be
+ * dark then and get their light while the hordes spawn (the mod accepted a dark place, a moment later the mob stood in
+ * the light). The test player stands on the floor before the torches are placed: without a player, the engine did
+ * not finish the edge of the floor (Fabric), the player brought the light there only while the hordes spawned. A
+ * synchronous test can not do this, so the test has its own batch. Before it ends it removes the torches and waits
+ * until the light is gone again, the light would reach the floors of the tests of later batches otherwise.
  */
 @GameTestHolder(UndeadNights.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -65,6 +69,20 @@ public class UndeadNightsLightTests {
         return level.getBrightness(LightLayer.BLOCK, pos);
     }
 
+    /**
+     * Whether every place on the floor (feet level) has the light it gets from the torches (on) or no block light at
+     * all (off). With torches the light is 14 minus the distance to the nearer row of torches.
+     */
+    private static boolean lightIsSettled(ServerLevel level, TestFloor floor, boolean on) {
+        for (int x = -TestFloor.HALF; x <= TestFloor.HALF; x++) {
+            int expected = on ? Math.max(0, 14 - Math.min(Math.abs(x - TORCH_X), Math.abs(x + TORCH_X))) : 0;
+            for (int z = -TestFloor.HALF; z <= TestFloor.HALF; z++) {
+                if (light(level, floor.at(x, 0, z)) != expected) return false;
+            }
+        }
+        return true;
+    }
+
     private static void torches(TestFloor floor, boolean on) {
         for (int z = -TestFloor.HALF; z <= TestFloor.HALF; z++) {
             floor.set(TORCH_X, 0, z, on ? Blocks.TORCH.defaultBlockState() : Blocks.AIR.defaultBlockState());
@@ -81,35 +99,35 @@ public class UndeadNightsLightTests {
     public static void hordesSpawnOnlyWhereTheBlockLightIsLowEnough(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         TestFloor floor = TestFloor.above(helper);
+        ServerPlayer player = testPlayer(helper, 0, 0, new GameProfile(UUID.randomUUID(), "test-player-light"));
+        player.teleportTo(level, floor.centre.getX() + 0.5, floor.centre.getY(), floor.centre.getZ() + 0.5, 0, 0);
         torches(floor, true);
-        BlockPos dark = floor.at(2, 0, 0);
-        BlockPos darkOtherSide = floor.at(-2, 0, 0);
-        runWhen(helper, () -> light(level, dark) == 7 && light(level, darkOtherSide) == 7, () -> {
+        runWhen(helper, () -> lightIsSettled(level, floor, true), () -> {
             boolean passed = false;
             try {
-                checkLitFloor(helper, level, floor);
+                checkLitFloor(level, floor, player);
                 passed = true;
             } finally {
                 torches(floor, false);
-                if (!passed) floor.close();
+                if (!passed) {
+                    removePlayer(player);
+                    floor.close();
+                }
             }
-            runWhen(helper, () -> light(level, floor.at(TORCH_X - 1, 0, 0)) == 0 && light(level, floor.at(1 - TORCH_X, 0, 0)) == 0
-                    && light(level, dark) == 0 && light(level, darkOtherSide) == 0, () -> {
+            runWhen(helper, () -> lightIsSettled(level, floor, false), () -> {
+                removePlayer(player);
                 floor.close();
                 helper.succeed();
             });
         });
     }
 
-    private static void checkLitFloor(GameTestHelper helper, ServerLevel level, TestFloor floor) throws RuntimeException {
-        ServerPlayer player = testPlayer(helper, 0, 0, new GameProfile(UUID.randomUUID(), "test-player-light"));
+    private static void checkLitFloor(ServerLevel level, TestFloor floor, ServerPlayer player) throws RuntimeException {
         try (TestEnv env = new TestEnv(level.getServer()).hordes(HUSKS);
              AutoCloseable min = TestConfig.override("distanceMin", 6);
              AutoCloseable max = TestConfig.override("distanceMax", 7);
              AutoCloseable option = TestConfig.override("blockLightLevelsInfluenceMonsterSpawns", true);
              AutoCloseable limit = TestConfig.override("maxBlockLightLevelForMonsterSpawns", MAX_LIGHT)) {
-            player.moveTo(floor.centre.getX() + 0.5, floor.centre.getY(), floor.centre.getZ() + 0.5, 0, 0);
-
             // the top blocks (stone, y = -1): next to the torches too bright, far away dark enough
             BlockPos litTop = floor.at(TORCH_X - 1, -1, 0);
             BlockPos darkTop = floor.at(0, -1, 0);
@@ -137,8 +155,6 @@ public class UndeadNightsLightTests {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException(e);
-        } finally {
-            removePlayer(player);
         }
     }
 
