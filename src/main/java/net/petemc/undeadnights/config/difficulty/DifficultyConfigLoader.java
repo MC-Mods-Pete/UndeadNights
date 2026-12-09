@@ -305,6 +305,7 @@ public class DifficultyConfigLoader {
                         settingsHordeMobs.setVanillaZombiesBurnInTheSun(settingsHordeMobs.isVanillaZombiesBurnInTheSun() == null ? lowerSettingsHordeMobs.isVanillaZombiesBurnInTheSun() : settingsHordeMobs.isVanillaZombiesBurnInTheSun());
                         settingsHordeMobs.setHordeZombiesAreFasterOnWater(settingsHordeMobs.isHordeZombiesAreFasterOnWater() == null ? lowerSettingsHordeMobs.isHordeZombiesAreFasterOnWater() : settingsHordeMobs.isHordeZombiesAreFasterOnWater());
                         settingsHordeMobs.setHordeMobsCanClimbEachOther(settingsHordeMobs.isHordeMobsCanClimbEachOther() == null ? lowerSettingsHordeMobs.isHordeMobsCanClimbEachOther() : settingsHordeMobs.isHordeMobsCanClimbEachOther());
+                        settingsHordeMobs.setHordeMobsClimbStrength(settingsHordeMobs.getHordeMobsClimbStrength() == null ? lowerSettingsHordeMobs.getHordeMobsClimbStrength() : settingsHordeMobs.getHordeMobsClimbStrength());
                         settingsHordeMobs.setBlockBreakingTier(settingsHordeMobs.getBlockBreakingTier() == null ? lowerSettingsHordeMobs.getBlockBreakingTier() : settingsHordeMobs.getBlockBreakingTier());
                         settingsHordeMobs.setBlockBreaking(settingsHordeMobs.isBlockBreaking() == null ? lowerSettingsHordeMobs.isBlockBreaking() : settingsHordeMobs.isBlockBreaking());
                     }

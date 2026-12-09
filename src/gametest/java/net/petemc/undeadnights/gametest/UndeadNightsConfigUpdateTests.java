@@ -151,6 +151,45 @@ public class UndeadNightsConfigUpdateTests {
         helper.succeed();
     }
 
+    /**
+     * A difficulty config of version 3 (before hordeMobsClimbStrength): on server start the first level gets
+     * hordeMobsClimbStrength with its default 1.0, a second level that sets its own value keeps it, a third one
+     * inherits it.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void difficultyConfigOfVersionThreeGetsTheClimbStrength(GameTestHelper helper) {
+        JsonObject old = TestEnv.defaultDifficulty();
+        old.addProperty("difficultyConfigVersion", 3);
+        JsonObject first = TestEnv.level(old, 0);
+        check(first.getAsJsonObject("difficultySettingsHordeMobs").remove("hordeMobsClimbStrength") != null, "test setup: no hordeMobsClimbStrength in the defaults");
+        JsonArray levels = old.getAsJsonArray("difficultyLevels");
+        JsonObject second = JsonParser.parseString("""
+                {"difficultyName": "Hard", "minStartDay": 10, "maxStartDay": 20, "chanceForDifficultyLevelSwitch": 50,
+                 "difficultySettingsHordeMobs": {"hordeMobsClimbStrength": 1.5}}""").getAsJsonObject();
+        JsonObject third = JsonParser.parseString("""
+                {"difficultyName": "Harder", "minStartDay": 30, "maxStartDay": 40, "chanceForDifficultyLevelSwitch": 50}""").getAsJsonObject();
+        levels.add(second);
+        levels.add(third);
+
+        try (TestEnv env = new TestEnv(helper.getLevel().getServer()).difficulty(old)) {
+            check(!DifficultyConfigLoader.getReadingConfigFailed(), "difficulty config of version 3 not readable: " + DifficultyConfigLoader.getErrorMessage());
+            check(level(0).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength() == 1.0, "first level in game before the update: " + level(0).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength());
+            startServer(env);
+            JsonObject updated = readJson(TestEnv.DIFFICULTY_FILE);
+            check(updated.get("difficultyConfigVersion").getAsInt() == VERSION, "version not updated: " + updated.get("difficultyConfigVersion"));
+            JsonArray updatedLevels = updated.getAsJsonArray("difficultyLevels");
+            JsonObject firstMobs = updatedLevels.get(0).getAsJsonObject().getAsJsonObject("difficultySettingsHordeMobs");
+            check(firstMobs.has("hordeMobsClimbStrength") && firstMobs.get("hordeMobsClimbStrength").getAsDouble() == 1.0, "hordeMobsClimbStrength not added to the first level with 1.0: " + firstMobs.get("hordeMobsClimbStrength"));
+            check(updatedLevels.get(1).equals(second) && updatedLevels.get(2).equals(third), "second or third level was changed");
+
+            env.difficulty(TestEnv.read(TestEnv.DIFFICULTY_FILE));
+            check(level(0).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength() == 1.0, "first level in game: " + level(0).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength());
+            check(level(1).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength() == 1.5, "second level in game: " + level(1).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength());
+            check(level(2).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength() == 1.5, "third level does not inherit from the second: " + level(2).getDifficultySettingsHordeMobs().getHordeMobsClimbStrength());
+        }
+        helper.succeed();
+    }
+
     /** A difficulty config of the current version keeps all its values on server start, nothing is added. */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void currentDifficultyConfigIsKeptOnServerStart(GameTestHelper helper) {
