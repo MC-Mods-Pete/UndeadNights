@@ -154,6 +154,11 @@ public class GameEvents {
         new DaysCounterCommand(dispatcher);
     }
 
+    /** Push up per climbing check (at most) and horizontal size of the contact area at the feet, at climb strength 1.0. */
+    private static final double CLIMB_PUSH = 0.16D;
+    private static final double CLIMB_REACH = 0.45D;
+    public static final double MIN_CLIMB_STRENGTH = 0.5D;
+    public static final double MAX_CLIMB_STRENGTH = 2.0D;
 
     /** Before an entity (not a passenger) ticks on the server (ServerLevelMixin, NeoForge: EntityTickEvent.Pre). */
     public static void onEntityTick(Entity entity) {
@@ -176,8 +181,10 @@ public class GameEvents {
                     return;
                 }
 
+                final double climbStrength = climbStrength();
                 final Vec3 entityPosition = entity.position();
-                final AABB entitySearchArea = new AABB(entityPosition, entityPosition).inflate(0.45 / 2d);
+                // the strength widens the area only sideways: more mobs next to it count, not mobs further below
+                final AABB entitySearchArea = new AABB(entityPosition, entityPosition).inflate(CLIMB_REACH * climbStrength / 2d, CLIMB_REACH / 2d, CLIMB_REACH * climbStrength / 2d);
                 List<Entity> nearbyHordeMobs = entity.level().getEntitiesOfClass(Entity.class, entitySearchArea, entityTagCheck ->
                         entityTagCheck.getType().builtInRegistryHolder().is(ModTags.EntityTypes.HORDE_MOBS));
 
@@ -187,9 +194,10 @@ public class GameEvents {
                     }
                     if (entity.getX() != hordeMobIterator.getX()) {
                         double randomValue = entity.getRandom().nextDouble();
-                        if (randomValue > 0.16D) {
-                            randomValue = 0.16D;
+                        if (randomValue > CLIMB_PUSH) {
+                            randomValue = CLIMB_PUSH;
                         }
+                        randomValue *= climbStrength;
                         Vec3 entityVec3 = new Vec3(
                                 (entity.getDeltaMovement().x() + (randomValue / 20.0D) * Mth.nextInt(RandomSource.create(), -1, 1)),
                                 randomValue,
@@ -210,6 +218,12 @@ public class GameEvents {
                 }
             }
         }
+    }
+
+    /** hordeMobsClimbStrength of the current difficulty level, limited to 0.5 to 2.0 (1.0 if not set). */
+    public static double climbStrength() {
+        Double strength = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsClimbStrength();
+        return strength == null || strength.isNaN() ? 1.0D : Mth.clamp(strength, MIN_CLIMB_STRENGTH, MAX_CLIMB_STRENGTH);
     }
 
     /**

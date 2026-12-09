@@ -11,7 +11,7 @@ import java.util.List;
 
 public class DifficultyConfig {
     // the version of the difficulty config file. This is used to determine if the file needs to be updated to a new version.
-    private static final int CURRENT_DIFFICULTY_CONFIG_VERSION = 3;
+    private static final int CURRENT_DIFFICULTY_CONFIG_VERSION = 4;
     public static int getCurrentDifficultyConfigVersion() {
         return CURRENT_DIFFICULTY_CONFIG_VERSION; }
 
@@ -70,6 +70,7 @@ public class DifficultyConfig {
                             true,
                             false,
                             true,
+                            1.0,
                             false,
                             1),
                     new DifficultySettingsHordeNights(
@@ -210,6 +211,7 @@ public class DifficultyConfig {
         difficultySettingsHordeMobs.addProperty("vanillaZombiesBurnInTheSun", hordeMobsValues.isVanillaZombiesBurnInTheSun());
         difficultySettingsHordeMobs.addProperty("hordeZombiesAreFasterOnWater", hordeMobsValues.isHordeZombiesAreFasterOnWater());
         difficultySettingsHordeMobs.addProperty("hordeMobsCanClimbEachOther", hordeMobsValues.isHordeMobsCanClimbEachOther());
+        difficultySettingsHordeMobs.addProperty("hordeMobsClimbStrength", hordeMobsValues.getHordeMobsClimbStrength());
         difficultySettingsHordeMobs.addProperty("blockBreaking", hordeMobsValues.isBlockBreaking());
         difficultySettingsHordeMobs.addProperty("blockBreakingTier", hordeMobsValues.getBlockBreakingTier());
         difficultyLevel.add("difficultySettingsHordeMobs", difficultySettingsHordeMobs);
