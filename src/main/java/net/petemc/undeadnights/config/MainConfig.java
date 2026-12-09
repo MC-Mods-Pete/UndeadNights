@@ -35,6 +35,9 @@ public class MainConfig implements ConfigData
         hordeMobsSpawnCap = clamp(hordeMobsSpawnCap, 1, 2048);
         caveSpawnDistance = clamp(caveSpawnDistance, 10, 100);
         maxBlockLightLevelForMonsterSpawns = clamp(maxBlockLightLevelForMonsterSpawns, 0, 256);
+        hordeMinDistanceToOtherPlayers = clamp(hordeMinDistanceToOtherPlayers, 0, 256);
+        noHordeSpawnRadiusAroundRespawnPoints = clamp(noHordeSpawnRadiusAroundRespawnPoints, 0, 256);
+        noHordeSpawnRadiusAroundWorldSpawn = clamp(noHordeSpawnRadiusAroundWorldSpawn, 0, 256);
         maxHealthHordeZombies = Math.min(2048.0, Math.max(1.0, maxHealthHordeZombies));
         maxHealthEliteZombies = Math.min(2048.0, Math.max(1.0, maxHealthEliteZombies));
         maxHealthDemolitionZombies = Math.min(2048.0, Math.max(1.0, maxHealthDemolitionZombies));
@@ -105,6 +108,14 @@ public class MainConfig implements ConfigData
     public static boolean getBlockLightLevelsInfluenceMonsterSpawns() { return INSTANCE.blockLightLevelsInfluenceMonsterSpawns; }
 
     public static int getMaxBlockLightLevelForMonsterSpawns() { return INSTANCE.maxBlockLightLevelForMonsterSpawns; }
+
+    public static boolean getHordesAvoidBuiltBlocks() { return INSTANCE.hordesAvoidBuiltBlocks; }
+
+    public static int getHordeMinDistanceToOtherPlayers() { return INSTANCE.hordeMinDistanceToOtherPlayers; }
+
+    public static int getNoHordeSpawnRadiusAroundRespawnPoints() { return INSTANCE.noHordeSpawnRadiusAroundRespawnPoints; }
+
+    public static int getNoHordeSpawnRadiusAroundWorldSpawn() { return INSTANCE.noHordeSpawnRadiusAroundWorldSpawn; }
 
     public static boolean getHordeNightsDisableSleeping() { return INSTANCE.hordeNightsDisableSleeping; }
 
@@ -222,6 +233,25 @@ public class MainConfig implements ConfigData
     @ConfigEntry.Gui.Tooltip()
     @Comment("Maximum block light level so a monster can spawn | default: 0")
     private int maxBlockLightLevelForMonsterSpawns = 0;
+
+    // Base protection: the following checks keep surface hordes (and stray horde zombies) away from the bases of the
+    // players. A rejected place does not cancel the horde: it tries other directions and then up to 24 blocks further
+    // away than distanceMax.
+    @ConfigEntry.Gui.Tooltip()
+    @Comment("If true, surface hordes don't spawn on blocks that players build with (block tag undeadnights:no_horde_spawns_on: planks, slabs, stairs, bricks, glass, wool, concrete, ...), e.g. not on the roof of a base | default: true")
+    private boolean hordesAvoidBuiltBlocks = true;
+
+    @ConfigEntry.Gui.Tooltip()
+    @Comment("Minimum horizontal distance in blocks between surface horde mobs and the other players (not the one the horde is for), 0 = off (0 to 256) | default: 24")
+    private int hordeMinDistanceToOtherPlayers = 24;
+
+    @ConfigEntry.Gui.Tooltip()
+    @Comment("No surface horde mobs within this horizontal distance in blocks of the respawn point (bed, respawn anchor) of a player who is online, 0 = off (0 to 256). Keep it clearly below distanceMin | default: 0")
+    private int noHordeSpawnRadiusAroundRespawnPoints = 0;
+
+    @ConfigEntry.Gui.Tooltip()
+    @Comment("No surface horde mobs within this horizontal distance in blocks of the world spawn (Overworld), 0 = off (0 to 256) | default: 0")
+    private int noHordeSpawnRadiusAroundWorldSpawn = 0;
 
     @ConfigEntry.Gui.Tooltip()
     @Comment("If true, Players can't sleep through horde nights | default: true")

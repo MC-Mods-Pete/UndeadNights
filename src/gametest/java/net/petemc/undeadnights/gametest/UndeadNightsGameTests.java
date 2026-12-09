@@ -135,6 +135,12 @@ public class UndeadNightsGameTests {
         TestConfig.set("hordeWavesCanSpawnInWater", true);
         TestConfig.set("hordeWavesCanSpawnOnTrees", true);
         TestConfig.set("blockLightLevelsInfluenceMonsterSpawns", false);
+        // base protection off: the test players stand close together, and the terrain above the tests may have
+        // built blocks (villages); UndeadNightsBaseProtectionTests switch it on
+        TestConfig.set("hordesAvoidBuiltBlocks", false);
+        TestConfig.set("hordeMinDistanceToOtherPlayers", 0);
+        TestConfig.set("noHordeSpawnRadiusAroundRespawnPoints", 0);
+        TestConfig.set("noHordeSpawnRadiusAroundWorldSpawn", 0);
         TestConfig.set("hordeZombiesSpawnNaturally", false); // no stray zombies from the night logic
         TestConfig.set("enableAutomaticDifficultyProgression", false);
         TestConfig.set("debugMakeHordeMobsGlow", false);
