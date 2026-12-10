@@ -183,7 +183,8 @@ public class EliteZombieEntity extends Zombie {
             if (equipmentSlot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
                 ItemStack itemStack = this.getItemBySlot(equipmentSlot);
                 if (itemStack.isEmpty()) {
-                    Item item = getEquipmentForSlot(equipmentSlot, 4);
+                    // diamond armor: since Minecraft 1.21.9 the tiers are leather, copper, gold, chainmail, iron, diamond
+                    Item item = getEquipmentForSlot(equipmentSlot, 5);
                     if (item != null) {
                         this.setItemSlot(equipmentSlot, new ItemStack(item));
                     }
