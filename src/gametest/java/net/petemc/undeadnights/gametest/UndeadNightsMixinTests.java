@@ -1,0 +1,491 @@
+package net.petemc.undeadnights.gametest;
+
+import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
+import com.mojang.datafixers.util.Either;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Unit;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.entity.ModEntities;
+import net.petemc.undeadnights.util.StateSaverAndLoader;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.CENTRE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.SYNC;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.TEMPLATE;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.check;
+import static net.petemc.undeadnights.gametest.UndeadNightsGameTests.testPlayer;
+
+/**
+ * The mixins of the mod: sleeping ban and its message on horde nights (vanilla beds and Comforts), Lure Horde effect
+ * from killed horde mobs, despawn protection inside the tracking range, sun and water behaviour of vanilla zombies and
+ * no reinforcements for the zombies of the mod. The cave detection (PlayerEntityMixin) is in UndeadNightsCaveTests, the
+ * spawn counter on chunk unloading (PersistentEntitySectionManagerMixin) in UndeadNightsGameTests.
+ * Same batch as the other synchronous tests, each test puts the state back before it returns.
+ */
+public class UndeadNightsMixinTests {
+    /** Feet level on the platform, relative to the test structure. */
+    private static final int FLOOR = 2;
+    private static final String NOT_SAFE_TEXT = "You may not rest now; this is a Night of the Undead";
+
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    private static void runTest(GameTestHelper helper, List<ServerPlayer> players, List<Entity> entities, Body body) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        try {
+            body.run();
+        } catch (GameTestAssertException | IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            entities.forEach(Entity::discard);
+            players.forEach(UndeadNightsGameTests::removePlayer);
+            level.setDayTime(time);
+            level.updateSkyBrightness();
+        }
+        helper.succeed();
+    }
+
+    private static ServerPlayer player(GameTestHelper helper, List<ServerPlayer> players, double x, double z) {
+        ServerPlayer player = testPlayer(helper, x, z, new GameProfile(UUID.randomUUID(), "test-player-" + players.size()));
+        players.add(player);
+        return player;
+    }
+
+    /** Default difficulty config with changed horde mob or lure settings of the first level. */
+    private static JsonObject difficulty(String section, Consumer<JsonObject> settings) {
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        settings.accept(TestEnv.level(difficulty, 0).getAsJsonObject(section));
+        return difficulty;
+    }
+
+    private static <T extends Mob> T mob(GameTestHelper helper, List<Entity> entities, EntityType<T> type, double x, double z, boolean hordeMob) {
+        ServerLevel level = helper.getLevel();
+        T mob = type.create(level);
+        check(mob != null, "test setup: " + type + " not created");
+        Vec3 pos = helper.absoluteVec(new Vec3(x, FLOOR, z));
+        mob.moveTo(pos.x, pos.y, pos.z, 0, 0);
+        if (hordeMob) UndeadNights.serverState.spawnedHordeMobs.add(mob.getUUID()); // before it joins, like SpawnProcess
+        entities.add(mob);
+        level.addFreshEntity(mob);
+        return mob;
+    }
+
+    private static void night(ServerLevel level) {
+        level.setDayTime(18000);
+        level.updateSkyBrightness();
+        check(!level.isDay(), "test setup: still day at 18000");
+    }
+
+    // ================================================================ sleeping on horde nights
+
+    /** Bed (foot and head) on the platform, the player stands next to it. */
+    private static BlockPos bed(GameTestHelper helper, Block bed) {
+        BlockPos foot = new BlockPos(12, FLOOR, 12);
+        BlockState state = bed.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        helper.setBlock(foot, state.setValue(BedBlock.PART, BedPart.FOOT));
+        helper.setBlock(foot.north(), state.setValue(BedBlock.PART, BedPart.HEAD));
+        return helper.absolutePos(foot);
+    }
+
+    private static void removeBed(GameTestHelper helper) {
+        BlockPos foot = new BlockPos(12, FLOOR, 12);
+        helper.setBlock(foot, Blocks.AIR);
+        helper.setBlock(foot.north(), Blocks.AIR);
+    }
+
+    private static String problem(Either<Player.BedSleepingProblem, Unit> result) {
+        return result.map(Enum::name, unit -> "sleeping");
+    }
+
+    /**
+     * hordeNightsDisableSleeping: on a horde night a vanilla bed says NOT_SAFE and the player does not sleep, on a
+     * normal night and with the option off the player sleeps.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void noSleepingInABedOnAHordeNight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, new ArrayList<>(), () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                StateSaverAndLoader state = env.freshState();
+                BlockPos bed = bed(helper, Blocks.RED_BED);
+                try {
+                    ServerPlayer player = player(helper, players, 14.5, 12.5);
+                    night(level);
+                    for (boolean disableSleeping : new boolean[]{true, false}) {
+                        try (AutoCloseable option = TestConfig.override("hordeNightsDisableSleeping", disableSleeping)) {
+                            for (boolean hordeNight : new boolean[]{true, false}) {
+                                state.setHordeNight(hordeNight);
+                                Either<Player.BedSleepingProblem, Unit> result = player.startSleepInBed(bed);
+                                boolean banned = disableSleeping && hordeNight;
+                                String when = (hordeNight ? "horde night" : "normal night") + ", hordeNightsDisableSleeping " + disableSleeping;
+                                if (banned) {
+                                    check(result.left().orElse(null) == Player.BedSleepingProblem.NOT_SAFE, when + ": " + problem(result));
+                                    check(!player.isSleeping(), when + ": player sleeps");
+                                } else {
+                                    check(result.right().isPresent() && player.isSleeping(), when + ": " + problem(result));
+                                    player.stopSleepInBed(true, true);
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    removeBed(helper);
+                }
+            }
+        });
+    }
+
+    /** The NOT_SAFE message is replaced on a horde night (with hordeNightsDisableSleeping), otherwise vanilla. */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void notSafeMessageNamesTheHordeNight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        runTest(helper, new ArrayList<>(), new ArrayList<>(), () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                StateSaverAndLoader state = env.freshState();
+                state.setHordeNight(true);
+                Component message = Player.BedSleepingProblem.NOT_SAFE.getMessage();
+                check(message != null && NOT_SAFE_TEXT.equals(message.getString()), "horde night: " + message);
+                state.setHordeNight(false);
+                message = Player.BedSleepingProblem.NOT_SAFE.getMessage();
+                check(message != null && message.getContents() instanceof TranslatableContents t && t.getKey().equals("block.minecraft.bed.not_safe"),
+                        "normal night: " + message);
+                state.setHordeNight(true);
+                try (AutoCloseable option = TestConfig.override("hordeNightsDisableSleeping", false)) {
+                    message = Player.BedSleepingProblem.NOT_SAFE.getMessage();
+                    check(message != null && message.getContents() instanceof TranslatableContents, "horde night with sleeping allowed: " + message);
+                }
+            }
+        });
+    }
+
+    /** The sleeping bag of Comforts follows the same rule (BaseComfortBlocksMixin). */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void noSleepingInAComfortsSleepingBagOnAHordeNight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, new ArrayList<>(), () -> {
+            Block sleepingBag = BuiltInRegistries.BLOCK.get(new ResourceLocation("comforts", "sleeping_bag_white"));
+            check(sleepingBag != null && sleepingBag != Blocks.AIR, "test setup: Comforts sleeping bag not registered");
+            Method trySleep = Class.forName("com.illusivesoulworks.comforts.common.block.BaseComfortsBlock")
+                    .getMethod("trySleep", ServerPlayer.class, BlockPos.class, boolean.class);
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                StateSaverAndLoader state = env.freshState();
+                BlockPos bag = bed(helper, sleepingBag);
+                try {
+                    ServerPlayer player = player(helper, players, 14.5, 12.5);
+                    night(level);
+                    for (boolean hordeNight : new boolean[]{true, false}) {
+                        state.setHordeNight(hordeNight);
+                        @SuppressWarnings("unchecked")
+                        Either<Player.BedSleepingProblem, Unit> result = (Either<Player.BedSleepingProblem, Unit>) trySleep.invoke(null, player, bag, true);
+                        if (hordeNight) {
+                            check(result.left().orElse(null) == Player.BedSleepingProblem.NOT_SAFE, "horde night: " + problem(result));
+                        } else {
+                            check(result.right().isPresent(), "normal night: " + problem(result));
+                        }
+                    }
+                } finally {
+                    removeBed(helper);
+                }
+            }
+        });
+    }
+
+    // ================================================================ Lure Horde effect from kills
+
+    private static JsonObject lureSettings(boolean enabled, boolean nonHordeZombies, double chance) {
+        return difficulty("difficultySettingsLureEffect", lure -> {
+            lure.addProperty("enableLureHordeEffect", enabled);
+            lure.addProperty("nonHordeZombiesCanCauseLureHordeEffect", nonHordeZombies);
+            lure.addProperty("chanceForLureHordeEffect", chance);
+            lure.addProperty("durationForLureHordeEffect", 30);
+            lure.addProperty("lureHordeEffectSpawnsHorde", false);
+        });
+    }
+
+    /** The player kills the mob; returns the Lure Horde effect of the player afterwards. */
+    private static MobEffectInstance kill(ServerLevel level, LivingEntity mob, ServerPlayer player) {
+        player.removeAllEffects();
+        mob.hurt(level.damageSources().playerAttack(player), 1000f);
+        check(mob.isDeadOrDying(), "test setup: " + mob.getType() + " not killed");
+        return player.getEffect(ModEffects.LURE_HORDE.get());
+    }
+
+    /**
+     * A horde mob killed by a player gives the Lure Horde effect (chance 1, duration from the config); a zombie that
+     * is no horde mob only with nonHordeZombiesCanCauseLureHordeEffect, another mob never.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void killedHordeMobsGiveTheLureEffect(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        List<Entity> entities = new ArrayList<>();
+        runTest(helper, players, entities, () -> {
+            try (TestEnv env = new TestEnv(level.getServer()).difficulty(lureSettings(true, false, 1.0))) {
+                env.freshState();
+                ServerPlayer player = player(helper, players, 4.5, 4.5);
+                MobEffectInstance lure = killBy(helper, entities, player, EntityType.HUSK, true);
+                check(lure != null && lure.getDuration() == 30 * 20, "horde husk: lure effect " + lure);
+                lure = killBy(helper, entities, player, ModEntities.HORDE_ZOMBIE.get(), true);
+                check(lure != null, "horde zombie: no lure effect");
+                lure = killBy(helper, entities, player, EntityType.SKELETON, true);
+                check(lure != null, "horde skeleton: no lure effect");
+                lure = killBy(helper, entities, player, EntityType.ZOMBIE, false);
+                check(lure == null, "zombie that is no horde mob: lure effect " + lure);
+
+                env.difficulty(lureSettings(true, true, 1.0));
+                lure = killBy(helper, entities, player, EntityType.ZOMBIE, false);
+                check(lure != null, "zombie that is no horde mob, nonHordeZombiesCanCauseLureHordeEffect: no lure effect");
+                lure = killBy(helper, entities, player, EntityType.SKELETON, false);
+                check(lure == null, "skeleton that is no horde mob: lure effect " + lure);
+            }
+        });
+    }
+
+    private static MobEffectInstance killBy(GameTestHelper helper, List<Entity> entities, ServerPlayer player, EntityType<? extends Mob> type, boolean hordeMob) {
+        Mob mob = mob(helper, entities, type, 12.5, 12.5, hordeMob);
+        return kill(helper.getLevel(), mob, player);
+    }
+
+    /**
+     * No Lure Horde effect: killed without a player, effect disabled, chance 0, or the player already has the Strong
+     * Lure Horde effect (it replaces the normal one, which is not added on top).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void noLureEffectFromKillsInOtherCases(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        List<Entity> entities = new ArrayList<>();
+        runTest(helper, players, entities, () -> {
+            try (TestEnv env = new TestEnv(level.getServer()).difficulty(lureSettings(true, true, 1.0))) {
+                env.freshState();
+                ServerPlayer player = player(helper, players, 4.5, 4.5);
+                Mob mob = mob(helper, entities, EntityType.HUSK, 12.5, 12.5, true);
+                player.removeAllEffects();
+                mob.hurt(level.damageSources().generic(), 1000f);
+                check(player.getEffect(ModEffects.LURE_HORDE.get()) == null, "lure effect from a horde mob killed without a player");
+
+                player.addEffect(new MobEffectInstance(ModEffects.STRONG_LURE_HORDE.get(), 1000, 0));
+                mob = mob(helper, entities, EntityType.HUSK, 12.5, 12.5, true);
+                mob.hurt(level.damageSources().playerAttack(player), 1000f);
+                check(player.getEffect(ModEffects.LURE_HORDE.get()) == null, "lure effect added to the strong lure effect");
+                check(player.getEffect(ModEffects.STRONG_LURE_HORDE.get()) != null, "strong lure effect removed by a kill");
+
+                env.difficulty(lureSettings(false, true, 1.0));
+                check(killBy(helper, entities, player, EntityType.HUSK, true) == null, "lure effect with enableLureHordeEffect false");
+                env.difficulty(lureSettings(true, true, 0.0));
+                check(killBy(helper, entities, player, EntityType.HUSK, true) == null, "lure effect with chanceForLureHordeEffect 0");
+            }
+        });
+    }
+
+    // ================================================================ despawning
+
+    /**
+     * preventDespawnWhenInsideMaxTrackingRange: a horde mob only despawns when the closest player is farther away than
+     * its tracking range (follow range) plus 4 blocks (squared: range² + 16). Other mobs and the option off: vanilla.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void hordeMobsDoNotDespawnInsideTheTrackingRange(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<Entity> entities = new ArrayList<>();
+        runTest(helper, new ArrayList<>(), entities, () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                env.freshState();
+                for (EntityType<? extends Mob> type : List.of(EntityType.HUSK, ModEntities.HORDE_ZOMBIE.get())) {
+                    Mob horde = mob(helper, entities, type, 12.5, 12.5, true);
+                    Mob other = mob(helper, entities, type, 14.5, 12.5, false);
+                    for (Mob mob : List.of(horde, other)) {
+                        AttributeInstance followRange = mob.getAttribute(Attributes.FOLLOW_RANGE);
+                        check(followRange != null, "test setup: no follow range");
+                        followRange.setBaseValue(40.0);
+                    }
+                    double limit = 40.0 * 40.0 + 16.0;
+                    try (AutoCloseable option = TestConfig.override("preventDespawnWhenInsideMaxTrackingRange", true)) {
+                        check(!horde.removeWhenFarAway(limit - 1), type + " horde mob despawns inside the tracking range");
+                        check(horde.removeWhenFarAway(limit + 1), type + " horde mob does not despawn outside the tracking range");
+                        check(other.removeWhenFarAway(1.0), type + " that is no horde mob: vanilla despawning changed");
+                    }
+                    try (AutoCloseable option = TestConfig.override("preventDespawnWhenInsideMaxTrackingRange", false)) {
+                        check(horde.removeWhenFarAway(limit - 1), type + " horde mob protected with the option off");
+                    }
+                }
+            }
+        });
+    }
+
+    // ================================================================ sun and water
+
+    private static boolean sunSensitive(Zombie zombie) throws ReflectiveOperationException {
+        Method m = Zombie.class.getDeclaredMethod("isSunSensitive");
+        m.setAccessible(true);
+        return (boolean) m.invoke(zombie);
+    }
+
+    private static float waterSlowDown(LivingEntity entity) throws ReflectiveOperationException {
+        Method m = LivingEntity.class.getDeclaredMethod("getWaterSlowDown");
+        m.setAccessible(true);
+        return (float) m.invoke(entity);
+    }
+
+    /**
+     * vanillaZombiesBurnInTheSun decides for vanilla zombies (the husk never burns), hordeZombiesBurnInTheSun for the
+     * zombies of the mod.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void zombiesBurnInTheSunAsConfigured(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        runTest(helper, new ArrayList<>(), new ArrayList<>(), () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                for (boolean vanilla : new boolean[]{true, false}) {
+                    for (boolean horde : new boolean[]{true, false}) {
+                        env.difficulty(difficulty("difficultySettingsHordeMobs", mobs -> {
+                            mobs.addProperty("vanillaZombiesBurnInTheSun", vanilla);
+                            mobs.addProperty("hordeZombiesBurnInTheSun", horde);
+                        }));
+                        String when = "vanillaZombiesBurnInTheSun " + vanilla + ", hordeZombiesBurnInTheSun " + horde;
+                        check(sunSensitive(EntityType.ZOMBIE.create(level)) == vanilla, when + ": zombie");
+                        check(!sunSensitive(EntityType.HUSK.create(level)), when + ": husk burns");
+                        for (EntityType<? extends Zombie> type : List.of(ModEntities.HORDE_ZOMBIE.get(), ModEntities.ELITE_ZOMBIE.get(), ModEntities.DEMOLITION_ZOMBIE.get())) {
+                            check(sunSensitive(type.create(level)) == horde, when + ": " + type);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * hordeZombiesAreFasterOnWater: all zombies (vanilla zombies too) keep 0.94 of their speed in water instead of 0.8,
+     * other mobs are not changed.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void zombiesAreFasterInWaterAsConfigured(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        runTest(helper, new ArrayList<>(), new ArrayList<>(), () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                for (boolean faster : new boolean[]{true, false}) {
+                    env.difficulty(difficulty("difficultySettingsHordeMobs", mobs -> mobs.addProperty("hordeZombiesAreFasterOnWater", faster)));
+                    float expected = faster ? 0.94f : 0.8f;
+                    for (EntityType<? extends Zombie> type : List.of(EntityType.ZOMBIE, EntityType.HUSK, ModEntities.HORDE_ZOMBIE.get(), ModEntities.ELITE_ZOMBIE.get(), ModEntities.DEMOLITION_ZOMBIE.get())) {
+                        float slowDown = waterSlowDown(type.create(level));
+                        check(slowDown == expected, "hordeZombiesAreFasterOnWater " + faster + ": " + type + " " + slowDown);
+                    }
+                    float skeleton = waterSlowDown(EntityType.SKELETON.create(level));
+                    check(skeleton == 0.8f, "hordeZombiesAreFasterOnWater " + faster + ": skeleton " + skeleton);
+                }
+            }
+        });
+    }
+
+    // ================================================================ reinforcements
+
+    /**
+     * Hits the zombie (reinforcement chance 1, hard difficulty) up to the given number of times and returns the
+     * reinforcement zombies that were called.
+     */
+    private static List<Zombie> hitForReinforcements(ServerLevel level, Zombie zombie, ServerPlayer player, int hits, List<Entity> entities) {
+        AttributeInstance chance = zombie.getAttribute(Attributes.SPAWN_REINFORCEMENTS_CHANCE);
+        check(chance != null, "test setup: " + zombie.getType() + " has no reinforcement chance");
+        AABB area = zombie.getBoundingBox().inflate(48);
+        Set<Zombie> before = new HashSet<>(level.getEntitiesOfClass(Zombie.class, area));
+        List<Zombie> called = new ArrayList<>();
+        for (int hit = 0; hit < hits && called.isEmpty(); hit++) {
+            chance.setBaseValue(1.0);
+            zombie.setHealth(zombie.getMaxHealth());
+            zombie.invulnerableTime = 0;
+            zombie.hurt(level.damageSources().playerAttack(player), 1f);
+            for (Zombie z : level.getEntitiesOfClass(Zombie.class, area)) {
+                if (!before.contains(z)) called.add(z);
+            }
+        }
+        entities.addAll(called);
+        return called;
+    }
+
+    /**
+     * The zombies of the mod never call reinforcements (vanilla zombies do on hard difficulty), but still take the
+     * damage of the hit. The test sets the reinforcement chance to 1 (the mod zombies have 0); then the denied
+     * SummonAidEvent (ForgeEvents) stops it, the ZombieEntityMixin only if the event is not denied.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void modZombiesCallNoReinforcements(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        List<Entity> entities = new ArrayList<>();
+        Difficulty difficulty = level.getDifficulty();
+        GameRules.BooleanValue mobSpawning = level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING);
+        boolean spawning = mobSpawning.get();
+        long dayTime = level.getDayTime();
+        runTest(helper, players, entities, () -> {
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                env.freshState();
+                level.getServer().setDifficulty(Difficulty.HARD, true);
+                mobSpawning.set(true, level.getServer());
+                // reinforcements only spawn where it is dark enough for monsters: the platform of the flat GameTest
+                // world is under the open sky, so the test runs at night
+                level.setDayTime(18000);
+                level.updateSkyBrightness();
+                ServerPlayer player = player(helper, players, 1.5, 1.5);
+                Zombie vanilla = mob(helper, entities, EntityType.ZOMBIE, 12.5, 12.5, false);
+                check(!hitForReinforcements(level, vanilla, player, 10, entities).isEmpty(), "test setup: no reinforcements for a vanilla zombie in 10 hits");
+                for (EntityType<? extends Zombie> type : List.of(ModEntities.HORDE_ZOMBIE.get(), ModEntities.ELITE_ZOMBIE.get(), ModEntities.DEMOLITION_ZOMBIE.get())) {
+                    Zombie zombie = mob(helper, entities, type, 12.5, 12.5, false);
+                    List<Zombie> called = hitForReinforcements(level, zombie, player, 10, entities);
+                    check(called.isEmpty(), type + " called reinforcements: " + called);
+                    float health = zombie.getHealth();
+                    zombie.invulnerableTime = 0;
+                    zombie.hurt(level.damageSources().playerAttack(player), 1f);
+                    check(zombie.getHealth() < health, type + " took no damage");
+                }
+            } finally {
+                level.getServer().setDifficulty(difficulty, true);
+                mobSpawning.set(spawning, level.getServer());
+                level.setDayTime(dayTime);
+                level.updateSkyBrightness();
+            }
+        });
+    }
+}
