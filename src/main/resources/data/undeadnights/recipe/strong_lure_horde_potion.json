@@ -3,7 +3,7 @@
   "input": {
     "item": "minecraft:potion",
     "potion_contents": {
-      "potion": "undeadnights:lure_horde_potion"
+      "potions": "undeadnights:lure_horde_potion"
     }
   },
   "reagent": {
