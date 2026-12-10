@@ -3,7 +3,6 @@ package net.petemc.undeadnights.util;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
@@ -17,14 +16,13 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.Level;
+import net.petemc.undeadnights.config.difficulty.DifficultySettingsHordes;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.config.HordeConfig;
@@ -32,10 +30,10 @@ import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.entity.DemolitionZombieEntity;
 import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ModEntities;
-import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.sound.UndeadNightsSounds;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,7 +54,91 @@ public class SpawnProcess {
      */
     public static HordeSpawner.SpawnHordeResult spawnHordeWithKnownCavePos(
             ServerLevel level, ServerPlayer player, RandomExtention randomSource, BlockPos cavePos) {
-        return spawnHordeImplementation(level, player, randomSource, cavePos);
+        return spawnHordeWithKnownCavePos(level, player, randomSource, cavePos, List.of());
+    }
+
+    /**
+     * Positions for the single mobs of the cave horde that is being spawned (spawn positions connected with the
+     * player near the cave position, see CaveSpawnSearchTask.getMobPositions); empty = around the cave position.
+     */
+    private static List<BlockPos> caveMobPositions = List.of();
+
+    /** Like above; with mob positions every mob of the horde stands on one of them. */
+    public static HordeSpawner.SpawnHordeResult spawnHordeWithKnownCavePos(
+            ServerLevel level, ServerPlayer player, RandomExtention randomSource, BlockPos cavePos, List<BlockPos> mobPositions) {
+        caveMobPositions = mobPositions;
+        try {
+            return spawnHordeImplementation(level, player, randomSource, cavePos);
+        } finally {
+            caveMobPositions = List.of();
+        }
+    }
+
+    private static final String[] COMPASS_DIRECTIONS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
+
+    /**
+     * One of the 8 compass directions (north, north_east, ... as in the translation keys direction.undeadnights.*)
+     * of the horizontal offset dx/dz, null for no offset. Minecraft: north = -Z, east = +X.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static String compassDirection(double dx, double dz) {
+        if (dx == 0 && dz == 0) {
+            return null;
+        }
+        double degrees = Math.toDegrees(Math.atan2(dx, -dz)); // 0 = north, 90 = east
+        int sector = Math.floorMod((int) Math.floor((degrees + 22.5) / 45.0), 8);
+        return COMPASS_DIRECTIONS[sector];
+    }
+
+    /**
+     * The hordes of listOfPossibleHordes for the dimension of the level: the ids whose horde has this "dimension" in
+     * the horde config (variant 2). If none of them fits, all of them (as before 3.0.0, e.g. a Nether without own
+     * hordes gets the hordes of the Overworld). Ids that are no horde only stay in the unfiltered list (they fall back
+     * to the default horde later as before).
+     */
+    public static List<Integer> hordesForDimension(List<Integer> possibleHordes, Level level) {
+        String dimension = level.dimension().identifier().toString();
+        List<HordeConfig.HordesData> hordes = HordeConfig.getHordes();
+        List<Integer> result = new ArrayList<>();
+        for (int id : possibleHordes) {
+            if ((id >= 1) && (id <= hordes.size()) && dimension.equals(normalizedDimension(hordes.get(id - 1).dimension()))) {
+                result.add(id);
+            }
+        }
+        return result.isEmpty() ? possibleHordes : result;
+    }
+
+    /**
+     * "the_nether" -> "minecraft:the_nether". A broken id stays as it is and fits no dimension (a missing field is
+     * already "minecraft:overworld" in the loaded config).
+     */
+    public static String normalizedDimension(String dimension) {
+        Identifier location = Identifier.tryParse(dimension);
+        return location == null ? dimension : location.toString();
+    }
+
+    /** Picks the (0-based) horde from listOfPossibleHordes for the dimension, sequential or random. */
+    public static int selectHordeFromList(Level level, RandomExtention randomSource) {
+        DifficultySettingsHordes settings = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes();
+        List<Integer> possibleHordes = hordesForDimension(settings.getListOfPossibleHordes(), level);
+        int hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
+        if (settings.getHordeSelectionMode().equalsIgnoreCase("sequential")) {
+            UndeadNights.serverState.setPossibleHordesIndex(UndeadNights.serverState.getPossibleHordesIndex() + 1);
+            if ((UndeadNights.serverState.getPossibleHordesIndex() < 0) || (UndeadNights.serverState.getPossibleHordesIndex() >= possibleHordes.size())) {
+                UndeadNights.serverState.setPossibleHordesIndex(0);
+            }
+            hordeIdToSpawn = possibleHordes.get(UndeadNights.serverState.getPossibleHordesIndex()) - 1;
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Horde selection mode: sequential, hordes for {}: {}, index {} = {} will be spawned", level.dimension().identifier(), possibleHordes, UndeadNights.serverState.getPossibleHordesIndex(), hordeIdToSpawn + 1);
+            }
+        } else if (settings.getHordeSelectionMode().equalsIgnoreCase("random")) {
+            int index = randomSource.nextIntBetweenInclusive(0, possibleHordes.size() - 1);
+            hordeIdToSpawn = possibleHordes.get(index) - 1;
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Horde selection mode: random, hordes for {}: {}, index {} = {} will be spawned", level.dimension().identifier(), possibleHordes, index, hordeIdToSpawn + 1);
+            }
+        }
+        return hordeIdToSpawn;
     }
 
     // spawn a horde for the given player at a suitable location
@@ -67,6 +149,8 @@ public class SpawnProcess {
             @org.jetbrains.annotations.Nullable BlockPos caveOverridePos) {
         int randomValue;
         int spawnCounter = 0;
+        double hordeSizeScale = getHordeSizeScale(level);
+        boolean spawnBossHorde = UndeadNights.serverState.isBossHordeFor(player.getUUID());
         BlockPos possibleSpawnLocation;
         boolean foundHordeSpawnLocation = false;
         int currentHordeCounter = UndeadNights.globalSpawnCounter;
@@ -80,23 +164,26 @@ public class SpawnProcess {
         double z = 0;
         double d = 0;
 
-        for (int i= 0; i < maxChecks; i++) {
+        // tries rejected by the light or the base protection: then the horde tries further away (FURTHER_OUT_CHECKS)
+        int protectedRejections = 0;
+        for (int i = 0; (i < maxChecks) || ((caveOverridePos == null) && (protectedRejections > 0) && (i < maxChecks + FURTHER_OUT_CHECKS)); i++) {
 
             // ── Pre-computed cave position (from CaveSpawnSearchTask) ─────────────
             if (caveOverridePos != null) {
                 possibleSpawnLocation = caveOverridePos;
-                // Light check (findBestCaveY already filters by light, but double-check here
+                // Light check (the search already filters by light, but double-check here
                 // in case the block-light check is enabled and the spot changed).
                 if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
                     if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, possibleSpawnLocation)) {
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Cave horde pos {} is not dark enough for player {}.", possibleSpawnLocation, player.getName().getString());
+                            player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location is not dark enough, no cave horde.").withStyle(ChatFormatting.DARK_AQUA));
                         }
                         return HordeSpawner.SpawnHordeResult.FAILED;
                     }
                 }
                 if (MainConfig.getPrintDebugMessages()) {
-                    player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location calculated.").withStyle(ChatFormatting.DARK_AQUA));
+                    // the chat message with the distance comes from HordeSpawner
                     UndeadNights.LOGGER.info("Cave horde spawn for player {} at pre-found pos {}.", player.getName().getString(), possibleSpawnLocation);
                 }
                 foundHordeSpawnLocation = true;
@@ -105,7 +192,12 @@ public class SpawnProcess {
                 // ── Original position-finding logic (surface / fallback) ──────────
                 // for the given min/max distance, calculate the x and z coordinates deltas
                 if (d == 0) {
-                    d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
+                    if (i < maxChecks) {
+                        d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMin(), MainConfig.getDistanceMax());
+                    } else {
+                        // all places at the normal distance were rejected, among them protected ones (a base)
+                        d = randomSource.nextIntBetweenInclusive(MainConfig.getDistanceMax() + 1, MainConfig.getDistanceMax() + FURTHER_OUT_DISTANCE);
+                    }
                     x = randomSource.nextIntBetweenInclusive(0, (int) d);
                     if (x == 0) {
                         z = d;
@@ -120,35 +212,18 @@ public class SpawnProcess {
                     }
                 }
 
-                boolean playerInCave = false;
-                if (player instanceof UndeadNightsExtendedPlayer undeadNightsExtendedPlayer) {
-                    playerInCave = undeadNightsExtendedPlayer.undeadnights_isInCave();
-                }
+                boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
 
                 // use the above calculated x and z to find a possible spawn location
                 possibleSpawnLocation = player.blockPosition().offset((int) x, 0, (int) z);
 
-                // cave spawning check (fallback for cases where CaveSpawnSearchTask was not used)
-                if (MainConfig.getHordeWavesCanSpawnInCaves() && playerInCave) {
-                    possibleSpawnLocation = SpawnLocationFinder.findEndPositionUsingMinecraftPathfinding(level, player, MainConfig.getCaveSpawnDistance(), MainConfig.getHordeWavesCanSpawnInWater());
-                    if (possibleSpawnLocation == null) {
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Cave horde spawn location calculation for player {} failed, trying again.", player.getName().getString());
-                        }
-                        d = 0;
-                        continue;
-                    }
-                    if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-                        if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, possibleSpawnLocation)) {
-                            d = 0;
-                            continue;
-                        }
-                    }
+                // cave hordes only come from the cave search (HordeSpawner, CaveSpawnSearchTask), this way has no
+                // position for them
+                if (playerInCave) {
                     if (MainConfig.getPrintDebugMessages()) {
-                        player.sendSystemMessage(Component.literal("[DEBUG] Cave horde spawn location calculated.").withStyle(ChatFormatting.DARK_AQUA));
-                        UndeadNights.LOGGER.info("Cave horde spawn location calculation for player {} is done, result: {}", player.getName().getString(), possibleSpawnLocation);
+                        UndeadNights.LOGGER.info("Horde for player {} in a cave without a cave position from the search, no horde.", player.getName().getString());
                     }
-                    foundHordeSpawnLocation = true;
+                    return HordeSpawner.SpawnHordeResult.FAILED;
                 } else {
                     // use the heightmap to find the surface level at the possible spawn location
                     possibleSpawnLocation = new BlockPos(possibleSpawnLocation.getX(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, possibleSpawnLocation.getX(), possibleSpawnLocation.getZ()) - 1, possibleSpawnLocation.getZ());
@@ -156,7 +231,19 @@ public class SpawnProcess {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Surface horde spawning check for player {} at position {}", player.getName().getString(), possibleSpawnLocation);
                     }
-                    foundHordeSpawnLocation = SpawnLocationFinder.checkSpawnLocation(level, possibleSpawnLocation.getX(), possibleSpawnLocation.getY() - 1, possibleSpawnLocation.getZ());
+                    // check the top block itself (water, leaves, ...), not the block below it
+                    foundHordeSpawnLocation = SpawnLocationFinder.checkSpawnLocation(level, possibleSpawnLocation.getX(), possibleSpawnLocation.getY(), possibleSpawnLocation.getZ());
+                    if (!foundHordeSpawnLocation) {
+                        if (SpawnLocationFinder.isTooBrightForHordes(level, possibleSpawnLocation)) {
+                            protectedRejections++;
+                        }
+                    } else if (SpawnLocationFinder.isProtectedFromHordes(level, possibleSpawnLocation.above(), player)) {
+                        if (MainConfig.getPrintDebugMessages()) {
+                            UndeadNights.LOGGER.info("Horde spawn location {} for player {} is protected (base protection).", possibleSpawnLocation, player.getName().getString());
+                        }
+                        foundHordeSpawnLocation = false;
+                        protectedRejections++;
+                    }
                 }
 
                 if (!foundHordeSpawnLocation) {
@@ -183,7 +270,12 @@ public class SpawnProcess {
                 }
                 int waveMobCounter = 0;
 
-                int scaledHordeSize = (int) Math.round(HordeConfig.getMaxWaveSize() * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
+
+                int scaledHordeSize = (int) Math.round(HordeConfig.getMaxWaveSize() * (1.0 + hordeSizeScale));
+                scaledHordeSize =     (int) Math.round(scaledHordeSize * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
+                if (scaledHordeSize < 1) {
+                    scaledHordeSize = 1;
+                }
                 if (MainConfig.getPrintDebugMessages()) {
                     UndeadNights.LOGGER.info("Scaled horde size: {}", scaledHordeSize);
                 }
@@ -224,12 +316,16 @@ public class SpawnProcess {
                 if (MainConfig.getPrintDebugMessages()) {
                     UndeadNights.LOGGER.info("Horde config variant 2 detected.");
                 }
+                if (HordeConfig.getHordes().isEmpty()) {
+                    UndeadNights.LOGGER.error("The horde config contains no hordes, no horde can be spawned.");
+                    return HordeSpawner.SpawnHordeResult.FAILED;
+                }
                 if (HordeSpawner.hordeIdFromHordesConfig == 0) {
                     UndeadNights.LOGGER.warn("Horde to spawn was set to 0, setting it to 1.");
                     HordeSpawner.hordeIdFromHordesConfig = 1;
                 }
                 int hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
-                if (UndeadNights.serverState.isSpawnBossHorde()) {
+                if (spawnBossHorde) {
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Boss horde spawn detected, spawning boss horde id {}.", UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getBossHordeId());
                     }
@@ -238,29 +334,19 @@ public class SpawnProcess {
                         hordeIdToSpawn = 0;
                     }
                 } else if (!UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().isEmpty()) {
-                    if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSelectionMode().equalsIgnoreCase("sequential")) {
-                        UndeadNights.serverState.setPossibleHordesIndex(UndeadNights.serverState.getPossibleHordesIndex() + 1);
-                        if (UndeadNights.serverState.getPossibleHordesIndex() >= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size()) {
-                            UndeadNights.serverState.setPossibleHordesIndex(0);
-                        }
-                        hordeIdToSpawn = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(UndeadNights.serverState.getPossibleHordesIndex()) - 1;
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Horde selection mode: sequential, listOfPossibleHordes({}) = {} will be spawned", UndeadNights.serverState.getPossibleHordesIndex(), UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(UndeadNights.serverState.getPossibleHordesIndex()));
-                        }
-                    } else if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSelectionMode().equalsIgnoreCase("random")) {
-                        int index = randomSource.nextIntBetweenInclusive(0, (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().size() - 1));
-                        hordeIdToSpawn = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(index) - 1;
-                        if (MainConfig.getPrintDebugMessages()) {
-                            UndeadNights.LOGGER.info("Horde selection mode: random, listOfPossibleHordes({}) = {} will be spawned", index, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getListOfPossibleHordes().get(index));
-                        }
-                    }
+                    hordeIdToSpawn = selectHordeFromList(level, randomSource);
                 }
 
-                if (hordeIdToSpawn >= HordeConfig.getHordes().size()) {
-                    if (MainConfig.getPrintDebugMessages()) {
-                        UndeadNights.LOGGER.error("Horde index {} from config is out of range, using default horde instead.", hordeIdToSpawn);
-                    }
+                // horde ids in the configs are 1-based, an invalid id (e.g. 0 or larger than the number of hordes)
+                // must not crash the server, use the default horde instead
+                if ((hordeIdToSpawn < 0) || (hordeIdToSpawn >= HordeConfig.getHordes().size())) {
+                    UndeadNights.LOGGER.warn("Horde id {} from the config is not valid (1 to {}), using the default horde instead.",
+                            hordeIdToSpawn + 1, HordeConfig.getHordes().size());
                     hordeIdToSpawn = HordeSpawner.hordeIdFromHordesConfig - 1;
+                    if ((hordeIdToSpawn < 0) || (hordeIdToSpawn >= HordeConfig.getHordes().size())) {
+                        UndeadNights.LOGGER.warn("Default horde id {} is not valid either, using horde 1 instead.", hordeIdToSpawn + 1);
+                        hordeIdToSpawn = 0;
+                    }
                 }
 
                 if (MainConfig.getPrintDebugMessages()) {
@@ -272,12 +358,17 @@ public class SpawnProcess {
                     if (mobSpawnData.countMin() >= mobSpawnData.countMax()) {
                         mobCount = mobSpawnData.countMin();
                     } else {
-                        mobCount = randomSource.nextInt(mobSpawnData.countMin(), mobSpawnData.countMax());
+                        // countMax is inclusive
+                        mobCount = randomSource.nextIntBetweenInclusive(mobSpawnData.countMin(), mobSpawnData.countMax());
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Spawning {} {}", mobCount, mobSpawnData.mobId());
                         }
                     }
-                    int scaledMobCount = (int) Math.round(mobCount * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
+                    int scaledMobCount = (int) Math.round(mobCount * (1.0 + hordeSizeScale));
+                    scaledMobCount =     (int) Math.round(scaledMobCount * UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordes().getHordeSizeScaleFactor());
+                    if (scaledMobCount < 1) {
+                        scaledMobCount = 1;
+                    }
                     if (MainConfig.getPrintDebugMessages()) {
                         UndeadNights.LOGGER.info("Scaled mob count: {}", scaledMobCount);
                     }
@@ -314,15 +405,16 @@ public class SpawnProcess {
                 if (spawnCounter != 0) {
                     if (MainConfig.getHordeSpawnedMessageAndSound()) {
                         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), UndeadNightsSounds.HORDE_SCREAM, SoundSource.HOSTILE, 4.0F, 1);
-                        if (UndeadNights.serverState.isSpawnBossHorde()) {
-                            //HordeSpawner.bossHordeSpawned = true;
-                            player.sendSystemMessage(Component.translatable("message.undeadnights.boss_horde_spawned").withStyle(ChatFormatting.DARK_RED));
-                        } else {
-                            player.sendSystemMessage(Component.translatable("message.undeadnights.horde_spawned").withStyle(ChatFormatting.RED));
-                        }
+                        String key = spawnBossHorde ? "message.undeadnights.boss_horde_spawned" : "message.undeadnights.horde_spawned";
+                        String direction = MainConfig.getHordeSpawnedMessageShowsDirection()
+                                ? compassDirection(possibleSpawnLocation.getX() + 0.5 - player.getX(), possibleSpawnLocation.getZ() + 0.5 - player.getZ())
+                                : null;
+                        Component message = direction == null ? Component.translatable(key)
+                                : Component.translatable(key + "_direction", Component.translatable("direction.undeadnights." + direction));
+                        player.sendSystemMessage(message.copy().withStyle(spawnBossHorde ? ChatFormatting.DARK_RED : ChatFormatting.RED));
                     }
                     if (MainConfig.getPrintDebugMessages()) {
-                        UndeadNights.LOGGER.info("Horde was spawned for player {} (removing from horde lists)", player.getName().getString());
+                        UndeadNights.LOGGER.info("Horde with {} mobs was spawned for player {} (removing from horde lists)", spawnCounter, player.getName().getString());
                     }
                     //UndeadNights.serverState.entitiesWithPendingHorde.remove(player.getUUID());
                     //UndeadNights.serverState.entitiesWithReceivedHorde.add(player.getUUID());
@@ -336,6 +428,8 @@ public class SpawnProcess {
                 UndeadNights.LOGGER.info("Spawn cap reached, {} Horde Zombies are already loaded into this world.", MainConfig.getHordeMobsSpawnCap());
                 return HordeSpawner.SpawnHordeResult.FAILED;
             }
+            // a place without a single mob: all positions around it were too bright or protected
+            protectedRejections++;
         } // <---
         if (spawnCounter == 0) {
             UndeadNights.LOGGER.info("Failed to spawn a horde.");
@@ -345,21 +439,69 @@ public class SpawnProcess {
         return HordeSpawner.SpawnHordeResult.DONE;
     }
 
+    /**
+     * Additional horde size from dynamic scaling: hordeScalePerPlayer for every player after the first one plus the
+     * day-based currentHordeScale, capped at maxHordeScale. 0 if dynamic scaling is disabled.
+     */
+    public static double getHordeSizeScale(ServerLevel level) {
+        if (!UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
+            return 0.0;
+        }
+        int playerCount = Math.max(1, level.players().size());
+        double hordeSizeScale = UndeadNights.difficultyConfig.getDynamicScaling().getHordeScalePerPlayer() * (playerCount - 1)
+                + UndeadNights.serverState.getCurrentHordeScale();
+        if (hordeSizeScale > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale()) {
+            hordeSizeScale = UndeadNights.difficultyConfig.getDynamicScaling().getMaxHordeScale();
+        }
+        return hordeSizeScale;
+    }
+
+    /**
+     * Additional tries for a surface horde if the normal ones found no place and the light or the base protection
+     * rejected some of them: further away than distanceMax, up to FURTHER_OUT_DISTANCE blocks.
+     */
+    static final int FURTHER_OUT_CHECKS = 15;
+    static final int FURTHER_OUT_DISTANCE = 24;
+
+    /** Positions a single horde mob tries before it is left out (e.g. because all of them are too bright). */
+    static final int MOB_POSITION_ATTEMPTS = 20;
+
+    /**
+     * A position for a single mob of the horde at hordePos: in a cave one of the positions of the cave search (or a
+     * free position near hordePos), on the surface the top of a column up to 4 blocks away.
+     */
+    private static BlockPos mobSpawnPosition(ServerLevel level, BlockPos hordePos, RandomExtention randomSource, boolean playerInCave) {
+        if (playerInCave) {
+            if (!caveMobPositions.isEmpty()) {
+                // positions of the search: connected with the player (a random position around the cave
+                // position may be in another cave or behind a wall)
+                return caveMobPositions.get(randomSource.nextInt(caveMobPositions.size()));
+            }
+            BlockPos free = SpawnLocationFinder.findSpawnablePosition(level, hordePos, 8, 5);
+            return free != null ? free : hordePos;
+        }
+        return SpawnLocationFinder.findNearbySurfaceSpawnPosition(level, hordePos, randomSource, false);
+    }
+
+    /** The single mob can stand at this position: dark enough (if checked) and not protected (if checked). */
+    private static boolean isMobPositionAllowed(ServerLevel level, BlockPos pos, Player player, boolean checkLight, boolean checkBaseProtection) {
+        if (checkLight && !SpawnLocationFinder.isDarkEnoughToSpawn(level, pos)) {
+            return false;
+        }
+        return !checkBaseProtection || !SpawnLocationFinder.isProtectedFromHordes(level, pos, player);
+    }
+
     // spawn a single horde mob at the given location
     public static int spawnHordeMob(ServerLevel level, RandomExtention randomSource, BlockPos pos, Player player, HordeConfig.MobSpawnData mobSpawnData) {
         // Local flag – must not be the static field (which would corrupt subsequent calls).
         boolean invalidEntry = false;
+        Identifier mobResource = Identifier.tryParse(mobSpawnData.mobId());
 
-        Optional<Holder.Reference<EntityType<?>>> optMobType = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse(mobSpawnData.mobId()));
-        if (optMobType.isEmpty()) {
+        if ((mobResource == null) || BuiltInRegistries.ENTITY_TYPE.get(mobResource).isEmpty()) {
             invalidEntry = true;
             HordeSpawner.invalidHordeMobEntry = true;
             UndeadNights.LOGGER.warn("Spawning entry {} from the config file failed! Spawning default horde zombie instead.", mobSpawnData.mobId());
-            optMobType = BuiltInRegistries.ENTITY_TYPE.get(Identifier.parse("undeadnights:horde_zombie"));
-            if (optMobType.isEmpty()) {
-                UndeadNights.LOGGER.error("Spawning default horde zombie {} failed!", mobSpawnData.mobId());
-                return 0;
-            }
+            // replacing the broken mobType happens below in the nbtCompound
         }
 
         CompoundTag nbtCompound = new CompoundTag();
@@ -377,40 +519,41 @@ public class SpawnProcess {
             nbtCompound.putString("id", "undeadnights:horde_zombie");
         }
 
-        boolean playerInCave = false;
-        if (player instanceof UndeadNightsExtendedPlayer undeadNightsExtendedPlayer) {
-            playerInCave = undeadNightsExtendedPlayer.undeadnights_isInCave();
+        boolean playerInCave = SpawnLocationFinder.usesCaveSpawning(level, player);
+        if (MainConfig.getPrintDebugMessages()) {
+            UndeadNights.LOGGER.info(playerInCave ? "Player {} is in cave, attempting to spawn horde mob in cave."
+                    : "Player {} is not in cave, attempting to spawn horde mob on surface.", player.getName().getString());
         }
-
-        if (MainConfig.getHordeWavesCanSpawnInCaves() && playerInCave) {
-            if (MainConfig.getPrintDebugMessages()) {
-                UndeadNights.LOGGER.info("Player {} is in cave, attempting to spawn horde mob in cave.", player.getName().getString());
-            }
-            pos = SpawnLocationFinder.findSpawnablePosition(level, pos, 8, 5);
-        } else {
-            if (MainConfig.getPrintDebugMessages()) {
-                UndeadNights.LOGGER.info("Player {} is not in cave, attempting to spawn horde mob on surface.", player.getName().getString());
-            }
-            pos = SpawnLocationFinder.findNearbySurfaceSpawnPosition(level, pos, randomSource, playerInCave);
-        }
+        BlockPos hordePos = pos;
+        pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
 
         Double trackingRange = mobSpawnData.trackingRange() != 0.0 ? mobSpawnData.trackingRange() : UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsTrackingRange();
         BlockPos finalPos = pos;
-        if (MainConfig.getPrintDebugMessages()) {
-            UndeadNights.LOGGER.info("Spawning horde mob {} at position {}, {}, {} with TrackingRange: {}", mobSpawnData.mobId(), finalPos.getX(), finalPos.getY(), finalPos.getZ(), trackingRange);
-        }
         Entity entity = EntityType.loadEntityRecursive(nbtCompound, level, new EntitySpawnRequest(EntitySpawnReason.COMMAND, false), entityX -> {
             entityX.snapTo(finalPos.getX(),finalPos.getY(),finalPos.getZ(), entityX.getYRot(), entityX.getXRot());
             return entityX;
         });
 
-        if (entity instanceof Monster) {
-            if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-                if (!SpawnLocationFinder.isDarkEnoughToSpawn(level, new BlockPos(pos.getX(), pos.getY(), pos.getZ()))) {
-                    UndeadNights.LOGGER.info("Horde mob {} can't spawn here, it's not dark enough!", mobSpawnData.mobId());
-                    return -1;
-                }
+        boolean checkLight = (entity instanceof Monster) && MainConfig.getBlockLightLevelsInfluenceMonsterSpawns();
+        boolean checkBaseProtection = !playerInCave;
+        if (checkLight || checkBaseProtection) {
+            // a position that is too bright or protected (base protection) is not the end of this mob: it tries other
+            // positions near the horde position first
+            int attempts = 1;
+            while (!isMobPositionAllowed(level, pos, player, checkLight, checkBaseProtection) && (attempts < MOB_POSITION_ATTEMPTS)) {
+                pos = mobSpawnPosition(level, hordePos, randomSource, playerInCave);
+                attempts++;
             }
+            if (!isMobPositionAllowed(level, pos, player, checkLight, checkBaseProtection)) {
+                UndeadNights.LOGGER.info("Horde mob {} can't spawn here, it's not dark enough or a protected place!", mobSpawnData.mobId());
+                return -1;
+            }
+            if ((entity != null) && !pos.equals(finalPos)) {
+                entity.snapTo(pos.getX(), pos.getY(), pos.getZ(), entity.getYRot(), entity.getXRot());
+            }
+        }
+        if (MainConfig.getPrintDebugMessages()) {
+            UndeadNights.LOGGER.info("Spawning horde mob {} at position {}, {}, {} with TrackingRange: {}", mobSpawnData.mobId(), pos.getX(), pos.getY(), pos.getZ(), trackingRange);
         }
 
         if (entity instanceof DemolitionZombieEntity demolitionZombie) {
@@ -419,6 +562,9 @@ public class SpawnProcess {
             if (strA[0].equals("tnt")) {
                 try {
                     int numberTnt = Integer.parseInt(strA[1]);
+                    if (numberTnt < 0) {
+                        throw new NumberFormatException("negative TNT count " + numberTnt);
+                    }
                     if (numberTnt > 64) {
                         numberTnt = 64;
                     }
@@ -426,8 +572,9 @@ public class SpawnProcess {
                 } catch (Exception e) {
                     UndeadNights.LOGGER.warn("extraSpawnInfo for {} has non valid value, using default TNT stack size!", mobSpawnData.mobId());
                 }
-            } else {
-                UndeadNights.LOGGER.warn("extraSpawnInfo for {} could be read, using default TNT stack size!", mobSpawnData.mobId());
+            } else if (!str.isEmpty() && !str.equals("none")) {
+                // "none" (the default) and an empty value mean the default TNT stack size without a warning
+                UndeadNights.LOGGER.warn("extraSpawnInfo for {} could not be read, using default TNT stack size!", mobSpawnData.mobId());
             }
         }
         DifficultyInstance localDifficulty = level.getCurrentDifficultyAt(player.blockPosition());
@@ -436,11 +583,8 @@ public class SpawnProcess {
                 mob.finalizeSpawn(level, localDifficulty, EntitySpawnReason.EVENT, null);
                 mob.setTarget(player);
 
-                // make vanilla zombies in hordes float on water and give ability to break blocks
-                if (mobSpawnData.mobId().equals("minecraft:zombie")) {
-                    mob.goalSelector.addGoal(1, new FloatGoal(mob));
-                    mob.goalSelector.addGoal(1, new BreakBlockGoal((Zombie) mob));
-                }
+                // vanilla zombies (and other zombies) of a horde get their float and block breaking goals in
+                // ForgeEvents.onEntityJoinWorld, also after a restart
 
                 Objects.requireNonNull(mob.getAttribute(Attributes.FOLLOW_RANGE)).setBaseValue(trackingRange);
 
@@ -517,18 +661,18 @@ public class SpawnProcess {
 
                         Objects.requireNonNull(mob.getAttribute(Attributes.ARMOR))
                                 .addPermanentModifier(new AttributeModifier(Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "mob_difficulty_armor_bonus"), armorScaleFactor, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-
-                        mob.setHealth(mob.getMaxHealth());
                     }
+                    // the health modifiers only raise the max health, so the mob has to be healed up to it
+                    mob.setHealth(mob.getMaxHealth());
                 }
             }
             if (entity == null) {
                 UndeadNights.LOGGER.error("EntityType.loadEntityRecursive returned null for '{}', skipping this spawn.", mobSpawnData.mobId());
                 return -1;
             }
-            UndeadNights.serverState.spawnedHordeMobs.put(entity.getUUID(), entity.getUUID().toString());
+            UndeadNights.serverState.spawnedHordeMobs.add(entity.getUUID());
             if (entity instanceof LivingEntity livingEntity) {
-                if (MainConfig.getHordeWavesCanSpawnInCaves()) {
+                if (MainConfig.getHordeWavesCanSpawnInCaves() || level.dimensionType().hasCeiling()) {
                     livingEntity.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 2 * 20, 1));
                     livingEntity.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 2 * 20, 1));
                 }
@@ -542,12 +686,9 @@ public class SpawnProcess {
             UndeadNights.LOGGER.warn("Spawning entry {} from the config file failed! Spawning default horde zombie instead.", mobSpawnData.mobId());
             HordeZombieEntity hZombie = new HordeZombieEntity(ModEntities.HORDE_ZOMBIE, level);
             hZombie.setPos(pos.getX(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()), pos.getZ());
-            if (MainConfig.getPersistentMobs()) {
-                hZombie.setPersistenceRequired();
-            }
             hZombie.finalizeSpawn(level, localDifficulty, EntitySpawnReason.EVENT, null);
             hZombie.setTarget(player);
-            UndeadNights.serverState.spawnedHordeMobs.put(hZombie.getUUID(), hZombie.getUUID().toString());
+            UndeadNights.serverState.spawnedHordeMobs.add(hZombie.getUUID());
             level.addFreshEntity(hZombie);
         }
         return 0;
