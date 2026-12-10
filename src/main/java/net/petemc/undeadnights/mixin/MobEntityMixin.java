@@ -45,7 +45,7 @@ public class MobEntityMixin {
     @Inject(method = "removeWhenFarAway", at = @At("HEAD"), cancellable = true)
     public void removeWhenFarAway(double pDistanceToClosestPlayer, CallbackInfoReturnable<Boolean> cir) {
         if (MainConfig.getPreventDespawnWhenInsideMaxTrackingRange()) {
-            if (UndeadNights.serverState.spawnedHordeMobs.containsKey(((Entity) (Object) this).getUUID())) {
+            if (UndeadNights.serverState.spawnedHordeMobs.contains(((Entity) (Object) this).getUUID())) {
                 LivingEntity livingEntity = ((LivingEntity) (Object) this);
                 AttributeInstance attributeInstance = livingEntity.getAttribute(Attributes.FOLLOW_RANGE);
                 double trackingRange = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsTrackingRange();

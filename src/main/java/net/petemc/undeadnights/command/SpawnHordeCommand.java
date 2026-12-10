@@ -2,23 +2,44 @@ package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
+import net.petemc.undeadnights.util.HordeDimensions;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.MainConfig;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 public class SpawnHordeCommand {
-    public static boolean spawnHordeByCommand = false;
+    private static final Set<UUID> pendingCommandHordePlayers = new HashSet<>();
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext commandRegistryAccess, Commands.CommandSelection registrationEnvironment) {
+    public static void markPendingCommandHorde(UUID playerUuid) {
+        pendingCommandHordePlayers.add(playerUuid);
+    }
+
+    public static boolean isPendingCommandHorde(UUID playerUuid) {
+        return pendingCommandHordePlayers.contains(playerUuid);
+    }
+
+    public static void clearPendingCommandHorde(UUID playerUuid) {
+        pendingCommandHordePlayers.remove(playerUuid);
+    }
+
+    public static void clearAllPendingCommandHordes() {
+        pendingCommandHordePlayers.clear();
+    }
+
+    public SpawnHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("spawn_horde")
@@ -33,49 +54,70 @@ public class SpawnHordeCommand {
                 }))));
     }
 
-    private static int spawnHorde(CommandSourceStack source) throws CommandSyntaxException {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
-                serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_all"));
-                if (MainConfig.getPrintDebugMessages()) {
-                    UndeadNights.LOGGER.info("Command to spawn hordes for all players issued.");
-                    if (MainConfig.getHordeWavesCanSpawnInCaves()) {
-                        serverPlayer.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. Finding a spawn location may take longer."));
-                    }
+    /** Ids in hordeDimensions that are no dimension of this server: at start only in the log, here also in the chat. */
+    private static void sendUnknownDimensions(CommandSourceStack source) {
+        for (String id : HordeDimensions.unknownDimensions(source.getServer())) {
+            source.sendSystemMessage(Component.translatable("message.undeadnights.command_unknown_horde_dimension", id));
+        }
+    }
+
+    private int spawnHorde(CommandSourceStack source) throws CommandSyntaxException {
+        if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
+            sendUnknownDimensions(source);
+            // all players in the dimensions with hordes; the others are named, so the command says why they get none
+            List<ServerPlayer> skipped = new ArrayList<>();
+            boolean anyPlayer = false;
+            for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+                if (HordeDimensions.isHordeDimension(player.level())) {
+                    markPendingCommandHorde(player.getUUID());
+                    UndeadNights.serverState.entitiesWithPendingHorde.add(player.getUUID());
+                    UndeadNights.serverState.entitiesWithReceivedHorde.remove(player.getUUID());
+                    anyPlayer = true;
+                } else {
+                    skipped.add(player);
                 }
-                spawnHordeByCommand = true;
-                for (Entity entity : source.getLevel().players()) {
-                    if (entity instanceof Player) {
-                        UndeadNights.serverState.entitiesWithPendingHorde.put(entity.getUUID(),entity.getUUID().toString());
-                        UndeadNights.serverState.entitiesWithReceivedHorde.remove(entity.getUUID());
-                    }
-                }
-            } else {
-                serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
             }
+            if (anyPlayer) {
+                source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_all"));
+            }
+            for (ServerPlayer player : skipped) {
+                source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_wrong_dimension", player.getDisplayName()));
+            }
+            if (!anyPlayer) {
+                source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_no_player"));
+            }
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Command to spawn hordes for all players issued.");
+                if (anyPlayer && MainConfig.getHordeWavesCanSpawnInCaves()) {
+                    source.sendSystemMessage(Component.literal("Note: Cave spawning is ENABLED for hordes. The cave search may take a few ticks."));
+                }
+            }
+        } else {
+            source.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
         }
         return 0;
     }
 
-    private static int spawnHorde(CommandSourceStack source, Collection<? extends Entity> pTargets) throws CommandSyntaxException {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
-                spawnHordeByCommand = true;
-                if (!pTargets.isEmpty()) {
-                    for (Entity entity : pTargets) {
-                        if (entity instanceof Player) {
-                            UndeadNights.serverState.entitiesWithPendingHorde.put(entity.getUUID(), entity.getUUID().toString());
-                            UndeadNights.serverState.entitiesWithReceivedHorde.remove(entity.getUUID());
-                        }
+    private int spawnHorde(CommandSourceStack source, Collection<? extends Entity> pTargets) throws CommandSyntaxException {
+        if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
+            sendUnknownDimensions(source);
+            if (!pTargets.isEmpty()) {
+                for (Entity entity : pTargets) {
+                    if (entity instanceof Player && !HordeDimensions.isHordeDimension(entity.level())) {
+                        source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde_wrong_dimension", entity.getDisplayName()));
+                    } else if (entity instanceof Player) {
+                        markPendingCommandHorde(entity.getUUID());
+                        UndeadNights.serverState.entitiesWithPendingHorde.add(entity.getUUID());
+                        UndeadNights.serverState.entitiesWithReceivedHorde.remove(entity.getUUID());
                     }
                 }
-                serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde"));
-                if (MainConfig.getPrintDebugMessages()) {
-                    UndeadNights.LOGGER.info("Command to spawn hordes for certain players issued.");
-                }
-            } else {
-                serverPlayer.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
             }
+            source.sendSystemMessage(Component.translatable("message.undeadnights.command_spawn_horde"));
+            if (MainConfig.getPrintDebugMessages()) {
+                UndeadNights.LOGGER.info("Command to spawn hordes for certain players issued.");
+            }
+        } else {
+            source.sendSystemMessage(Component.translatable("message.undeadnights.spawn_cap_reached"));
         }
         return 0;
     }

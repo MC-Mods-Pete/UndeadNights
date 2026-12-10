@@ -4,6 +4,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Block;
 import net.petemc.undeadnights.UndeadNights;
 
 public class ModTags {
@@ -12,6 +13,15 @@ public class ModTags {
 
         private static TagKey<EntityType<?>> tag(String name) {
             return TagKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, name));
+        }
+    }
+
+    public static class Blocks {
+        /** Blocks that players build with: no surface horde mobs spawn on them (option hordesAvoidBuiltBlocks). */
+        public static final TagKey<Block> NO_HORDE_SPAWNS_ON = tag("no_horde_spawns_on");
+
+        private static TagKey<Block> tag(String name) {
+            return TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, name));
         }
     }
 }
