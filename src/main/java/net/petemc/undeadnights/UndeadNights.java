@@ -2,6 +2,7 @@ package net.petemc.undeadnights;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -96,19 +97,28 @@ public class UndeadNights {
 
 	@SubscribeEvent
 	public void onServerAboutToStart(ServerAboutToStartEvent event) {
+		onServerAboutToStart(event.getServer());
+	}
+
+	@SubscribeEvent
+	public void onServerStarting(ServerStartingEvent event) {
+		onServerStarting(event.getServer());
+	}
+
+	/** Called before the world loads its entities (also called by the GameTests, which restart the mod's server state). */
+	public static void onServerAboutToStart(MinecraftServer server) {
 		// the counter is static: in singleplayer it would carry over from the previous world, and horde mobs in chunks
 		// that are still loaded when a world is closed are saved without being unloaded, so they are never subtracted.
 		// Reset it before the new world loads its entities, every loaded horde mob is counted again when it joins.
 		UndeadNights.globalSpawnCounter = 0;
 	}
 
-	// You can use SubscribeEvent and let the Event Bus discover methods to call
-	@SubscribeEvent
-	public void onServerStarting(ServerStartingEvent event) {
+	/** Loads the server state and updates the difficulty config (also called by the GameTests). */
+	public static void onServerStarting(MinecraftServer server) {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
-		UndeadNights.serverState = StateSaverAndLoader.getServerState(event.getServer());
-		HordeDimensions.warnAboutUnknownDimensions(event.getServer());
+		UndeadNights.serverState = StateSaverAndLoader.getServerState(server);
+		HordeDimensions.warnAboutUnknownDimensions(server);
 
 		// a broken difficulty config file is left untouched, so the user can fix it
 		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {
