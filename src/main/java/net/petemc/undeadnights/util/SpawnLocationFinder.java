@@ -5,20 +5,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.pathfinder.Path;
+import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.MainConfig;
-import net.petemc.undeadnights.entity.HordeZombieEntity;
-import net.petemc.undeadnights.entity.ModEntities;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -28,11 +26,27 @@ public class SpawnLocationFinder {
         return level.getBrightness(LightLayer.BLOCK, pos) <= MainConfig.getMaxBlockLightLevelForMonsterSpawns();
     }
 
-    // check if the given location is suitable for spawning horde mobs
+    /**
+     * True if the horde of this player uses the cave spawn search: always in dimensions with a ceiling (like the Nether,
+     * the heightmap ends on the roof there), otherwise with hordeWavesCanSpawnInCaves for a player in a cave.
+     */
+    public static boolean usesCaveSpawning(Level level, Player player) {
+        if (level.dimensionType().hasCeiling()) {
+            return true;
+        }
+        return MainConfig.getHordeWavesCanSpawnInCaves()
+                && player instanceof UndeadNightsExtendedPlayer extendedPlayer && extendedPlayer.undeadnights_isInCave();
+    }
+
+    // check if the given location (the top block of a column) is suitable for spawning horde mobs
     public static boolean checkSpawnLocation(ServerLevel level, double x, double y, double z) {
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos(x, y, z);
 
         BlockState blockState = level.getBlockState(mutable);
+        // a column without blocks (the void of the End, void worlds): the heightmap is the bottom of the world there
+        if ((mutable.getY() < level.getMinY()) || blockState.isAir()) {
+            return false;
+        }
         Block block = blockState.getBlock();
         boolean doesNotBlockMovement = block != Blocks.COBWEB && block != Blocks.BAMBOO_SAPLING;
         boolean notWater = true;
@@ -45,10 +59,63 @@ public class SpawnLocationFinder {
             notLeaves = !(blockState.getBlock() instanceof LeavesBlock);
         }
         if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()) {
-            darkEnough = isDarkEnoughToSpawn(level, mutable);
+            // the light where the mobs stand, above the top block: a solid block itself always has block light 0
+            darkEnough = isDarkEnoughToSpawn(level, mutable.above());
         }
 
         return doesNotBlockMovement && notLeaves && notWater && darkEnough;
+    }
+
+    /** True if the block light option keeps horde mobs away from this top block (measured above it, where they stand). */
+    public static boolean isTooBrightForHordes(ServerLevel level, BlockPos topBlock) {
+        return MainConfig.getBlockLightLevelsInfluenceMonsterSpawns() && !isDarkEnoughToSpawn(level, topBlock.above());
+    }
+
+    /**
+     * True if a surface horde mob must not spawn at this feet position because of the base protection: standing on a
+     * built block (tag undeadnights:no_horde_spawns_on, option hordesAvoidBuiltBlocks), too close to another player
+     * than hordePlayer (hordeMinDistanceToOtherPlayers), to the respawn point of a player who is online
+     * (noHordeSpawnRadiusAroundRespawnPoints) or to the world spawn (noHordeSpawnRadiusAroundWorldSpawn). All
+     * distances are horizontal, a base can be high or deep.
+     */
+    public static boolean isProtectedFromHordes(ServerLevel level, BlockPos feetPos, @org.jetbrains.annotations.Nullable Player hordePlayer) {
+        if (MainConfig.getHordesAvoidBuiltBlocks() && level.getBlockState(feetPos.below()).is(ModTags.Blocks.NO_HORDE_SPAWNS_ON)) {
+            return true;
+        }
+        int playerDistance = MainConfig.getHordeMinDistanceToOtherPlayers();
+        if (playerDistance > 0) {
+            for (Player other : level.players()) {
+                if ((other != hordePlayer) && !other.isSpectator()
+                        && isWithin(feetPos, other.getX(), other.getZ(), playerDistance)) {
+                    return true;
+                }
+            }
+        }
+        int respawnRadius = MainConfig.getNoHordeSpawnRadiusAroundRespawnPoints();
+        if (respawnRadius > 0) {
+            for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+                ServerPlayer.RespawnConfig respawn = player.getRespawnConfig();
+                if ((respawn != null) && respawn.respawnData().dimension().equals(level.dimension())
+                        && isWithin(feetPos, respawn.respawnData().pos().getX() + 0.5, respawn.respawnData().pos().getZ() + 0.5, respawnRadius)) {
+                    return true;
+                }
+            }
+        }
+        int worldSpawnRadius = MainConfig.getNoHordeSpawnRadiusAroundWorldSpawn();
+        // since Minecraft 26.1 the world spawn can be in another dimension than the Overworld
+        LevelData.RespawnData worldSpawn = level.getRespawnData();
+        if ((worldSpawnRadius > 0) && worldSpawn.dimension().equals(level.dimension())) {
+            BlockPos spawn = worldSpawn.pos();
+            return isWithin(feetPos, spawn.getX() + 0.5, spawn.getZ() + 0.5, worldSpawnRadius);
+        }
+        return false;
+    }
+
+    /** Horizontal distance between the middle of the block and the point is less than the radius. */
+    private static boolean isWithin(BlockPos pos, double x, double z, int radius) {
+        double dx = pos.getX() + 0.5 - x;
+        double dz = pos.getZ() + 0.5 - z;
+        return (dx * dx + dz * dz) < ((double) radius * radius);
     }
 
     public static BlockPos getBlockPosWithDistance(BlockPos pos, Level level, int distanceMin, int distanceMax) {
@@ -84,207 +151,31 @@ public class SpawnLocationFinder {
         }
         int y;
 
-        if (MainConfig.getHordeWavesCanSpawnOnTrees()) {
-            y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX() + deltaX, pos.getZ() + deltaZ);
-        } else {
-            y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX() + deltaX, pos.getZ() + deltaZ);
+        Heightmap.Types heightmap = MainConfig.getHordeWavesCanSpawnOnTrees() ? Heightmap.Types.MOTION_BLOCKING : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        y = level.getHeight(heightmap, pos.getX() + deltaX, pos.getZ() + deltaZ);
+        if (y <= level.getMinY()) {
+            // no ground next to the checked position (void): spawn on the checked column itself
+            return new BlockPos(pos.getX(), level.getHeight(heightmap, pos.getX(), pos.getZ()), pos.getZ());
         }
 
         return new BlockPos(pos.getX() + deltaX, y, pos.getZ() + deltaZ);
     }
 
     /**
-     * Tries to find a cave spawn block position approximately {@code distance} blocks away
-     * from the player, using Minecraft's vanilla WalkNodeEvaluator / PathFinder to confirm
-     * that a zombie can actually walk from the candidate to the player.
-     *
-     * <p>Design goals:
-     * <ul>
-     *   <li><b>Speed</b>: at most 80 XZ candidates are tested; each XZ column produces at most
-     *       one pathfinding call (all Y-values are evaluated geometrically first, best Y wins).
-     *       A 400 ms hard budget guarantees the method returns quickly even if many columns fail.</li>
-     *   <li><b>Reliability</b>: vanilla Minecraft pathfinding (WalkNodeEvaluator + PathFinder)
-     *       is used for the final connectivity check so the result is consistent with actual
-     *       mob navigation.</li>
-     *   <li><b>Safety</b>: after a valid position is found, the player's current location is
-     *       re-checked. If the player has walked to within half the requested distance of the
-     *       candidate during the search, the candidate is discarded and the search continues –
-     *       preventing mobs from spawning on top of a fast-moving player.</li>
-     * </ul>
-     *
-     * <p>The probe entity is <em>never</em> added to the world. {@link net.minecraft.world.level.pathfinder.PathFinder}
-     * only needs the entity for its bounding-box dimensions and current position,
-     * neither of which requires world registration.
-     *
-     * <h4>Two-phase acceptance</h4>
-     * <ol>
-     *   <li><b>Phase 1</b> – prefer positions with a <em>complete</em> path
-     *       ({@code path.canReach()}): the zombie is guaranteed to be able to
-     *       walk to the player.</li>
-     *   <li><b>Phase 2 fallback</b> – if no complete path was found within the
-     *       time budget, return the best partial-path candidate (path made the
-     *       most progress toward the player).  This handles deep cave systems
-     *       where the A* node budget may be exhausted before the full route is
-     *       traced, even though the zombie would still navigate successfully in
-     *       practice.</li>
-     * </ol>
+     * A horde mob can spawn at this cave position: no lava, no water (unless allowed), dark enough (if configured),
+     * solid floor below and room for a zombie.
      */
-    public static BlockPos findEndPositionUsingMinecraftPathfinding(Level level, ServerPlayer player, int distance, boolean allowEndInWater) {
-        if (level == null || player == null || distance <= 0) return null;
-        final boolean debug = MainConfig.getPrintDebugMessages();
-        final ThreadLocalRandom rnd = ThreadLocalRandom.current();
-
-        // Reduced attempt count: every XZ candidate is on the right ring (no wasted samples).
-        final int maxAttempts = 80;
-        // Broader Y window – handles deep cave drops / tall rooms.
-        final int maxYDelta = 12;
-        // Hard time budget: prevents multi-second stalls on the server thread.
-        // 400 ms is generous – typical successful searches finish in < 50 ms.
-        final long deadlineMs = System.currentTimeMillis() + 400L;
-
-        BlockPos start = player.blockPosition();
-
-        // Create the probe entity for navigation – NOT added to the world.
-        // PathNavigation / WalkNodeEvaluator only need the entity's bounding box and
-        // current position, which we set manually before each pathfinding call.
-        HordeZombieEntity probe = new HordeZombieEntity(ModEntities.HORDE_ZOMBIE, level);
-        probe.setOnGround(true);
-        // Increase the follow-range attribute to 256 blocks so the pathfinder is never
-        // limited by tracking distance (the node budget is the real constraint).
-        var followRange = probe.getAttribute(Attributes.FOLLOW_RANGE);
-        if (followRange != null) followRange.setBaseValue(256.0);
-
-        // Best partial-path fallback: track the candidate whose path got closest
-        // to the player in case no complete path is found within the time budget.
-        BlockPos bestPartialCandidate = null;
-        float bestPartialDistSq = Float.MAX_VALUE;
-
-        for (int i = 0; i < maxAttempts; i++) {
-            if (System.currentTimeMillis() >= deadlineMs) {
-                if (debug) UndeadNights.LOGGER.info("findEndUsingMinecraftPF: 400 ms budget exhausted after {} attempts", i);
-                break;
-            }
-
-            // -----------------------------------------------------------------
-            // Circular ring sampling: every candidate sits exactly ~distance
-            // blocks from the player. Unlike Chebyshev-biased random sampling,
-            // no attempt is wasted on positions that are trivially off-distance.
-            // -----------------------------------------------------------------
-            double angle = rnd.nextDouble() * 2.0 * Math.PI;
-            int jitter = rnd.nextInt(-3, 4);
-            int r = Math.max(1, distance + jitter);
-            int dx = (int) Math.round(Math.cos(angle) * r);
-            int dz = (int) Math.round(Math.sin(angle) * r);
-            int cx = start.getX() + dx;
-            int cz = start.getZ() + dz;
-
-            // Geometric pre-filter: find the best walkable Y in this column.
-            // Only ONE pathfinding call is made per XZ column (not one per Y-value).
-            BlockPos candidate = findBestCaveY(level, cx, start.getY(), cz, maxYDelta, allowEndInWater);
-            if (candidate == null) continue;
-
-            try {
-                // Position the probe at the candidate and run vanilla pathfinding.
-                // The node multiplier is raised to 8× vanilla so winding cave routes
-                // (which can be 3–5× the straight-line distance) are fully explored.
-                probe.setPos(candidate.getX() + 0.5, candidate.getY(), candidate.getZ() + 0.5);
-                GroundPathNavigationLegacy nav = new GroundPathNavigationLegacy(probe, level);
-                Path path = nav.createPathLegacy(player, 0);
-
-                if (path == null) {
-                    // Null means the start node couldn't be evaluated – skip silently.
-                    continue;
-                }
-
-                // -----------------------------------------------------------------
-                // Phase 1: full path – the zombie is guaranteed to reach the player.
-                // canReach() == true means the A* search completed successfully.
-                // -----------------------------------------------------------------
-                if (path.canReach()) {
-                    double minSafeDistSq = (distance * 0.5) * (distance * 0.5);
-                    if (player.blockPosition().distSqr(candidate) < minSafeDistSq) {
-                        if (debug) UndeadNights.LOGGER.info(
-                                "findEndUsingMinecraftPF: candidate {} discarded – player moved too close (attempt {})", candidate, i);
-                        continue;
-                    }
-                    if (debug) UndeadNights.LOGGER.info(
-                            "findEndUsingMinecraftPF: candidate {} accepted (complete path, attempt {})", candidate, i);
-                    return candidate;
-                }
-
-                // -----------------------------------------------------------------
-                // Phase 2 bookkeeping: partial path – the pathfinder ran out of
-                // nodes but made some progress. getDistToTarget() is the remaining
-                // distance from the path end to the player; smaller = more progress.
-                // -----------------------------------------------------------------
-                float distLeft = path.getDistToTarget();
-                if (distLeft < bestPartialDistSq) {
-                    bestPartialDistSq = distLeft;
-                    bestPartialCandidate = candidate;
-                }
-
-                if (debug) UndeadNights.LOGGER.info(
-                        "findEndUsingMinecraftPF: candidate {} partial path, distLeft={} (attempt {})", candidate, distLeft, i);
-            } catch (Throwable t) {
-                UndeadNights.LOGGER.warn("findEndUsingMinecraftPF: navigation threw for candidate {}: {}", candidate, t.toString());
-            }
-        }
-
-        // -----------------------------------------------------------------
-        // Phase 2 fallback: no complete path found – use best partial candidate.
-        // This keeps cave spawns alive in very complex underground systems where
-        // the A* budget is always exceeded, while still preferring positions that
-        // progressed the most toward the player.
-        // -----------------------------------------------------------------
-        if (bestPartialCandidate != null) {
-            double minSafeDistSq = (distance * 0.5) * (distance * 0.5);
-            if (player.blockPosition().distSqr(bestPartialCandidate) >= minSafeDistSq) {
-                if (debug) UndeadNights.LOGGER.info(
-                        "findEndUsingMinecraftPF: using best partial-path fallback candidate {} (distance={})", bestPartialCandidate, distance);
-                return bestPartialCandidate;
-            }
-        }
-
-        if (debug) UndeadNights.LOGGER.info("findEndUsingMinecraftPF: no candidate found (distance={})", distance);
-        return null;
-    }
-
-    /**
-     * Searches vertically around {@code baseY} at column ({@code cx}, {@code cz}) for the
-     * first block position that passes all geometric spawn-validity checks:
-     * solid floor below, enough headroom above, no lava, optionally no water, and (if
-     * configured) dark enough for monster spawns.
-     *
-     * <p>Scans outward from {@code baseY} so the elevation closest to the player is
-     * preferred, which keeps mobs on the same cave level as the player.
-     *
-     * @return the first valid {@link BlockPos}, or {@code null} if none found within
-     *         ±{@code deltaY} of {@code baseY}.
-     */
-    // package-private so CaveSpawnSearchTask can reuse it without duplication
-    static BlockPos findBestCaveY(Level level, int cx, int baseY, int cz, int deltaY, boolean allowEndInWater) {
-        for (int delta = 0; delta <= deltaY; delta++) {
-            // delta == 0 → check baseY once; delta > 0 → check above then below
-            int[] offsets = (delta == 0) ? new int[]{0} : new int[]{delta, -delta};
-            for (int offset : offsets) {
-                int cy = baseY + offset;
-                if (cy < level.getMinY() || cy >= level.getMaxY()) continue;
-
-                BlockPos cand = new BlockPos(cx, cy, cz);
-                BlockState feet = level.getBlockState(cand);
-                if (feet.is(Blocks.LAVA) || feet.getFluidState().is(FluidTags.LAVA)) continue;
-                if (!allowEndInWater && (feet.is(Blocks.WATER) || feet.getFluidState().is(FluidTags.WATER))) continue;
-                if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()
-                        && !isDarkEnoughToSpawn((ServerLevelAccessor) level, cand)) continue;
-                if (!hasSolidBlockBelow(level, cand)) continue;
-                // Zombie bounding box: width 0.6 (half = 0.3), height 1.8
-                AABB box = new AABB(cx + 0.2, cy + 0.001, cz + 0.2,
-                                    cx + 0.8, cy + 1.799,             cz + 0.8);
-                if (!isAABBFreeForSpawn(level, box)) continue;
-                return cand;
-            }
-        }
-        return null;
+    public static boolean isCaveSpawnSpot(Level level, BlockPos pos, boolean allowWater) {
+        BlockState feet = level.getBlockState(pos);
+        if (feet.is(Blocks.LAVA) || feet.getFluidState().is(FluidTags.LAVA)) return false;
+        if (!allowWater && (feet.is(Blocks.WATER) || feet.getFluidState().is(FluidTags.WATER))) return false;
+        if (MainConfig.getBlockLightLevelsInfluenceMonsterSpawns()
+                && !isDarkEnoughToSpawn((ServerLevelAccessor) level, pos)) return false;
+        if (!hasSolidBlockBelow(level, pos)) return false;
+        // Zombie bounding box: width 0.6 (half = 0.3), height 1.8
+        AABB box = new AABB(pos.getX() + 0.2, pos.getY() + 0.001, pos.getZ() + 0.2,
+                            pos.getX() + 0.8, pos.getY() + 1.799, pos.getZ() + 0.8);
+        return isAABBFreeForSpawn(level, box);
     }
 
 
@@ -333,7 +224,7 @@ public class SpawnLocationFinder {
     public static BlockPos findSpawnablePosition(Level level, BlockPos center, int radius, int deltaY) {
         if (level == null || center == null) return null;
         final int minY = level.getMinY();
-        final int maxY = level.getMaxY() - 1;
+        final int maxY = level.getMaxY(); // highest block inside the world
 
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
         final float mobWidth = 0.6f;
@@ -383,7 +274,7 @@ public class SpawnLocationFinder {
     private static boolean isValidSpawnPos(Level level, BlockPos pos, float mobWidth, float mobHeight, boolean allowWater) {
         if (level == null || pos == null) return false;
         int minY = level.getMinY();
-        int maxY = level.getMaxY();
+        int maxY = level.getMaxY() + 1; // first height above the world
         if (pos.getY() < minY || pos.getY() >= maxY) return false;
 
         BlockState feetState = level.getBlockState(pos);

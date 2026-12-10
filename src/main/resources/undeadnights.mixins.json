@@ -1,15 +1,17 @@
 {
 	"required": true,
-    "minVersion": "0.7",
+	"minVersion": "0.7",
 	"package": "net.petemc.undeadnights.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"mixins": [
+		"ExplosionMixin",
+		"LivingEntityEventsMixin",
 		"LivingEntityMixin",
-        "MobEntityMixin",
+		"MobEntityMixin",
 		"PersistentEntitySectionManagerMixin",
-        "PlayerEntityBedSleepingMessageMixin",
+		"PlayerEntityBedSleepingMessageMixin",
 		"PlayerEntityMixin",
-		"ServerPlayerEntityMixin",
+		"ServerLevelMixin",
 		"ZombieEntityMixin"
 	],
 	"injectors": {

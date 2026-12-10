@@ -10,20 +10,26 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 public class DifficultyConfig {
+    // the version of the difficulty config file. This is used to determine if the file needs to be updated to a new version.
+    private static final int CURRENT_DIFFICULTY_CONFIG_VERSION = 4;
+    public static int getCurrentDifficultyConfigVersion() {
+        return CURRENT_DIFFICULTY_CONFIG_VERSION; }
 
+    // The parts a difficulty consists of
     private DifficultySettingDynamicScaling dynamicScaling = new DifficultySettingDynamicScaling();
     private List<DifficultyLevel> difficultyLevels;
     private DifficultyLevel currentDifficultyLevel;
+    private int difficultyConfigVersion;
 
     public DifficultyConfig() {
         // Empty constructor
     }
 
-    public DifficultyConfig(DifficultySettingDynamicScaling dynamicScaling, List<DifficultyLevel> difficultyLevels, DifficultyLevel currentDifficultyLevel, int internalConfigVersion) {
+    public DifficultyConfig(DifficultySettingDynamicScaling dynamicScaling, List<DifficultyLevel> difficultyLevels, DifficultyLevel currentDifficultyLevel, int difficultyConfigVersion) {
         this.dynamicScaling = dynamicScaling;
         this.difficultyLevels = difficultyLevels;
         this.currentDifficultyLevel = currentDifficultyLevel;
-        this.internalConfigVersion = internalConfigVersion;
+        this.difficultyConfigVersion = difficultyConfigVersion;
     }
 
     public static final DifficultySettingDynamicScaling defaultDynamicScalingValues =
@@ -33,11 +39,14 @@ public class DifficultyConfig {
                     0.05,
                     0.0,
                     0.0,
+                    0.0,
                     10.0,
                     0.05,
                     0.05,
                     0.0,
                     0.0,
+                    0.0,
+                    2.0,
                     2.0,
                     2.0,
                     2.0,
@@ -61,12 +70,14 @@ public class DifficultyConfig {
                             true,
                             false,
                             true,
+                            1.0,
                             false,
                             1),
                     new DifficultySettingsHordeNights(
                             5,
                             100,
                             true,
+                            false,
                             45,
                             7,
                             false,
@@ -87,9 +98,8 @@ public class DifficultyConfig {
                             60,
                             true,
                             0.2,
-                            true));
-
-    private int internalConfigVersion;
+                            true,
+                            600));
 
     // Getter and setter functions
     public List<DifficultyLevel> getDifficultyLevels() { return difficultyLevels; }
@@ -103,29 +113,40 @@ public class DifficultyConfig {
     public DifficultySettingDynamicScaling getDynamicScaling() { return dynamicScaling; }
     public void setDynamicScaling(DifficultySettingDynamicScaling dynamicScaling) { this.dynamicScaling = dynamicScaling; }
 
+    public int getDifficultyConfigVersion() { return difficultyConfigVersion; }
+    public void setDifficultyConfigVersion(int difficultyConfigVersion) { this.difficultyConfigVersion = difficultyConfigVersion; }
+
+    /**
+     * Stores the horde night values of the current difficulty level as the last known config values. Must be called
+     * after a difficulty level switch, otherwise the next server start treats the new values as a config change and
+     * resets the days counter and the wave counter.
+     */
+    public static void rememberHordeNightSettings() {
+        UndeadNights.serverState.setLastMaxDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
+        UndeadNights.serverState.setLastMaxHordesCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getMaxHordesPerHordeNight());
+    }
+
+    /**
+     * Counts days for the day-based dynamic scaling: every daysBetweenScaleIncreases days all scales grow by their
+     * increase, each up to its maximum. Several days at once (days skipped with the time command) give one increase
+     * for every full period.
+     */
+    public void addDynamicScalingDays(int days) {
+        DifficultySettingDynamicScaling scaling = UndeadNights.difficultyConfig.getDynamicScaling();
+        int daysBetweenScaleIncreases = Math.max(1, scaling.getDaysBetweenScaleIncreases().intValue());
+        int dayCounter = UndeadNights.serverState.getCurrentDayScaleCounter() + days;
+        while (dayCounter >= daysBetweenScaleIncreases) {
+            dayCounter -= daysBetweenScaleIncreases;
+            UndeadNights.serverState.setCurrentHealthScale(Math.min(UndeadNights.serverState.getCurrentHealthScale() + scaling.getDaysHealthScaleIncrease(), scaling.getMaxHealthScale()));
+            UndeadNights.serverState.setCurrentDamageScale(Math.min(UndeadNights.serverState.getCurrentDamageScale() + scaling.getDaysDamageScaleIncrease(), scaling.getMaxDamageScale()));
+            UndeadNights.serverState.setCurrentSpeedScale(Math.min(UndeadNights.serverState.getCurrentSpeedScale() + scaling.getDaysSpeedScaleIncrease(), scaling.getMaxSpeedScale()));
+            UndeadNights.serverState.setCurrentArmorScale(Math.min(UndeadNights.serverState.getCurrentArmorScale() + scaling.getDaysArmorScaleIncrease(), scaling.getMaxArmorScale()));
+            UndeadNights.serverState.setCurrentHordeScale(Math.min(UndeadNights.serverState.getCurrentHordeScale() + scaling.getDaysHordeScaleIncrease(), scaling.getMaxHordeScale()));
+        }
+        UndeadNights.serverState.setCurrentDayScaleCounter(dayCounter);
+    }
 
     public boolean checkForDifficultyLevelSwitch(int currentDay, RandomExtention randomSource) {
-        UndeadNights.serverState.setCurrentDayScaleCounter(UndeadNights.serverState.getCurrentDayScaleCounter()+1);
-        if (UndeadNights.serverState.getCurrentDayScaleCounter() >= UndeadNights.difficultyConfig.getDynamicScaling().getDaysBetweenScaleIncreases().intValue()) {
-            UndeadNights.serverState.setCurrentDayScaleCounter(0);
-            UndeadNights.serverState.setCurrentHealthScale(UndeadNights.serverState.getCurrentHealthScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysHealthScaleIncrease());
-            UndeadNights.serverState.setCurrentDamageScale(UndeadNights.serverState.getCurrentDamageScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysDamageScaleIncrease());
-            UndeadNights.serverState.setCurrentSpeedScale(UndeadNights.serverState.getCurrentSpeedScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysSpeedScaleIncrease());
-            UndeadNights.serverState.setCurrentArmorScale(UndeadNights.serverState.getCurrentArmorScale() + UndeadNights.difficultyConfig.getDynamicScaling().getDaysArmorScaleIncrease());
-            if (UndeadNights.serverState.getCurrentHealthScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale()) {
-                UndeadNights.serverState.setCurrentHealthScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale());
-            }
-            if (UndeadNights.serverState.getCurrentDamageScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxDamageScale()) {
-                UndeadNights.serverState.setCurrentDamageScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxDamageScale());
-            }
-            if (UndeadNights.serverState.getCurrentSpeedScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxSpeedScale()) {
-                UndeadNights.serverState.setCurrentSpeedScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxSpeedScale());
-            }
-            if (UndeadNights.serverState.getCurrentArmorScale() > UndeadNights.difficultyConfig.getDynamicScaling().getMaxArmorScale()) {
-                UndeadNights.serverState.setCurrentArmorScale(UndeadNights.difficultyConfig.getDynamicScaling().getMaxArmorScale());
-            }
-        }
-
         if (UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1 < UndeadNights.difficultyConfig.getDifficultyLevels().size()) {
             DifficultyLevel nextDifficultyLevel = UndeadNights.difficultyConfig.getDifficultyLevels().get(UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1);
             boolean performSwitch = currentDay >= nextDifficultyLevel.getMaxStartDay();
@@ -139,6 +160,7 @@ public class DifficultyConfig {
             if (performSwitch) {
                 UndeadNights.difficultyConfig.setCurrentDifficultyLevel(nextDifficultyLevel);
                 UndeadNights.serverState.setCurrentDifficultyLevelIndex(UndeadNights.serverState.getCurrentDifficultyLevelIndex()+1);
+                rememberHordeNightSettings();
                 HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
                 HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
                 UndeadNights.LOGGER.info("Switching to new difficulty level: {}", nextDifficultyLevel.getDifficultyName());
@@ -168,6 +190,7 @@ public class DifficultyConfig {
         difficultySettingsHordeNights.addProperty("daysBetweenHordeNights", hordeNightsValues.getDaysBetweenHordeNights());
         difficultySettingsHordeNights.addProperty("chanceForHordeNight", hordeNightsValues.getChanceForHordeNight());
         difficultySettingsHordeNights.addProperty("spawnAdditionalWaves", hordeNightsValues.isSpawnAdditionalWaves());
+        difficultySettingsHordeNights.addProperty("requirePreviousWaveClear", hordeNightsValues.isRequirePreviousWaveClear());
         difficultySettingsHordeNights.addProperty("cooldownBetweenWaves", hordeNightsValues.getCooldownBetweenWaves());
         difficultySettingsHordeNights.addProperty("chanceForAdditionalWave", hordeNightsValues.getChanceForAdditionalWave());
         difficultySettingsHordeNights.addProperty("allDayLongHordeNights", hordeNightsValues.getAllDayLongHordeNights());
@@ -188,6 +211,7 @@ public class DifficultyConfig {
         difficultySettingsHordeMobs.addProperty("vanillaZombiesBurnInTheSun", hordeMobsValues.isVanillaZombiesBurnInTheSun());
         difficultySettingsHordeMobs.addProperty("hordeZombiesAreFasterOnWater", hordeMobsValues.isHordeZombiesAreFasterOnWater());
         difficultySettingsHordeMobs.addProperty("hordeMobsCanClimbEachOther", hordeMobsValues.isHordeMobsCanClimbEachOther());
+        difficultySettingsHordeMobs.addProperty("hordeMobsClimbStrength", hordeMobsValues.getHordeMobsClimbStrength());
         difficultySettingsHordeMobs.addProperty("blockBreaking", hordeMobsValues.isBlockBreaking());
         difficultySettingsHordeMobs.addProperty("blockBreakingTier", hordeMobsValues.getBlockBreakingTier());
         difficultyLevel.add("difficultySettingsHordeMobs", difficultySettingsHordeMobs);
@@ -218,6 +242,7 @@ public class DifficultyConfig {
         difficultySettingsLureEffect.addProperty("lureHordeEffectSpawnsHorde", lureEffectValues.isLureHordeEffectSpawnsHorde());
         difficultySettingsLureEffect.addProperty("chanceForLureEffectToSpawnHorde", lureEffectValues.getChanceForLureEffectToSpawnHorde());
         difficultySettingsLureEffect.addProperty("strongLureHordeEffectSpawnsHorde", lureEffectValues.isStrongLureHordeEffectSpawnsHorde());
+        difficultySettingsLureEffect.addProperty("lureHordeCooldown", lureEffectValues.getLureHordeCooldown());
         difficultyLevel.add("difficultySettingsLureEffect", difficultySettingsLureEffect);
         difficultyLevelArray.add(difficultyLevel);
 
@@ -227,20 +252,23 @@ public class DifficultyConfig {
         difficultySettingsDynamicScaling.addProperty("damageScalePerPlayer", defaultDynamicScalingValues.getDamageScalePerPlayer());
         difficultySettingsDynamicScaling.addProperty("speedScalePerPlayer", defaultDynamicScalingValues.getSpeedScalePerPlayer());
         difficultySettingsDynamicScaling.addProperty("armorScalePerPlayer", defaultDynamicScalingValues.getArmorScalePerPlayer());
+        difficultySettingsDynamicScaling.addProperty("hordeScalePerPlayer", defaultDynamicScalingValues.getHordeScalePerPlayer());
         difficultySettingsDynamicScaling.addProperty("daysBetweenScaleIncreases", defaultDynamicScalingValues.getDaysBetweenScaleIncreases());
         difficultySettingsDynamicScaling.addProperty("daysHealthScaleIncrease", defaultDynamicScalingValues.getDaysHealthScaleIncrease());
         difficultySettingsDynamicScaling.addProperty("daysDamageScaleIncrease", defaultDynamicScalingValues.getDaysDamageScaleIncrease());
         difficultySettingsDynamicScaling.addProperty("daysSpeedScaleIncrease", defaultDynamicScalingValues.getDaysSpeedScaleIncrease());
         difficultySettingsDynamicScaling.addProperty("daysArmorScaleIncrease", defaultDynamicScalingValues.getDaysArmorScaleIncrease());
+        difficultySettingsDynamicScaling.addProperty("daysHordeScaleIncrease", defaultDynamicScalingValues.getDaysHordeScaleIncrease());
         difficultySettingsDynamicScaling.addProperty("maxHealthScale", defaultDynamicScalingValues.getMaxHealthScale());
         difficultySettingsDynamicScaling.addProperty("maxDamageScale", defaultDynamicScalingValues.getMaxDamageScale());
         difficultySettingsDynamicScaling.addProperty("maxSpeedScale", defaultDynamicScalingValues.getMaxSpeedScale());
         difficultySettingsDynamicScaling.addProperty("maxArmorScale", defaultDynamicScalingValues.getMaxArmorScale());
+        difficultySettingsDynamicScaling.addProperty("maxHordeScale", defaultDynamicScalingValues.getMaxHordeScale());
 
         var defaultConfObject = new JsonObject();
         defaultConfObject.add("dynamicScaling", difficultySettingsDynamicScaling);
         defaultConfObject.add("difficultyLevels", difficultyLevelArray);
-        defaultConfObject.addProperty("internalConfigVersion", 1);
+        defaultConfObject.addProperty("difficultyConfigVersion", CURRENT_DIFFICULTY_CONFIG_VERSION);
         return defaultConfObject;
     }
 }
