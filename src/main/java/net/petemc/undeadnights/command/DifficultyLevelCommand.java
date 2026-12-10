@@ -1,3 +1,4 @@
+// File: src/main/java/net/petemc/undeadnights/command/DifficultyLevelCommand.java
 package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -6,8 +7,9 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfig;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
 import net.petemc.undeadnights.config.difficulty.DifficultyLevel;
 import net.petemc.undeadnights.config.difficulty.DifficultySettingDynamicScaling;
 
@@ -17,7 +19,7 @@ public class DifficultyLevelCommand {
 
     public DifficultyLevelCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .then(Commands.literal("difficulty")
                 .then(Commands.literal("query")
                     .executes(ctx -> queryDifficulty(ctx.getSource())))
@@ -41,53 +43,50 @@ public class DifficultyLevelCommand {
     }
 
     private int queryDifficulty(CommandSourceStack source) throws CommandSyntaxException {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            DifficultyLevel currentDifficultyLevel = UndeadNights.difficultyConfig.getCurrentDifficultyLevel();
-            serverPlayer.sendSystemMessage(Component.literal("Current difficulty level: " + currentDifficultyLevel.getDifficultyName() + " (max: " + UndeadNights.difficultyConfig.getDifficultyLevels().size() + ")\n"
-                    + "Automatic difficulty progression: " + (UndeadNights.automaticDifficultyProgressionActive ? "enabled" : "disabled") + "\n"
-                    + "Dynamic scaling: " + (UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled() ? "enabled" : "disabled") + "\n"
-                    + "Dynamic scaling day counter: " + UndeadNights.serverState.getCurrentDayScaleCounter() + " / " + String.format("%.0f", UndeadNights.difficultyConfig.getDynamicScaling().getDaysBetweenScaleIncreases()) + "\n"
-                    + "Current health scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentHealthScale() * 100) + "%\n"
-                    + "Current speed scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentSpeedScale() * 100) + "%\n"
-                    + "Current damage scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentDamageScale() * 100) + "%\n"
-                    + "Current armor scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentArmorScale() * 100) + "%\n"
+        DifficultyLevel currentDifficultyLevel = UndeadNights.difficultyConfig.getCurrentDifficultyLevel();
+        source.sendSystemMessage(Component.literal("Current difficulty level: " + currentDifficultyLevel.getDifficultyName() + " (max: " + UndeadNights.difficultyConfig.getDifficultyLevels().size() +")\n"
+            + "Automatic difficulty progression: " + (UndeadNights.automaticDifficultyProgressionActive ? "enabled" : "disabled") + "\n"
+            + "Dynamic scaling: " + (UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled() ? "enabled" : "disabled") + "\n"
+            + "Dynamic scaling day counter: " + UndeadNights.serverState.getCurrentDayScaleCounter() + " / " + String.format("%.0f", UndeadNights.difficultyConfig.getDynamicScaling().getDaysBetweenScaleIncreases()) + "\n"
+            + "Current health scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentHealthScale()*100) + "%\n"
+            + "Current speed scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentSpeedScale()*100) + "%\n"
+            + "Current damage scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentDamageScale()*100) + "%\n"
+            + "Current armor scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentArmorScale()*100) + "%\n"
+            + "Current horde scaling: +" + String.format("%.1f", UndeadNights.serverState.getCurrentHordeScale()*100) + "%\n"
             ));
+        if (DifficultyConfigLoader.getReadingConfigFailed()) {
+            source.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
         }
         return 1;
     }
 
     private int setDifficulty(CommandSourceStack source, int levelIndex) throws CommandSyntaxException {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            List<DifficultyLevel> difficultyLevels = UndeadNights.difficultyConfig.getDifficultyLevels();
-            if (levelIndex <= 0 || levelIndex > difficultyLevels.size()) {
-                serverPlayer.sendSystemMessage(Component.literal("Invalid difficulty level index!"));
-                return 0;
-            }
-            levelIndex--; // Adjust for 0-based index
-            UndeadNights.difficultyConfig.setCurrentDifficultyLevel(difficultyLevels.get(levelIndex));
-            UndeadNights.serverState.setCurrentDifficultyLevelIndex(levelIndex);
-            UndeadNights.serverState.setPossibleHordesIndex(-1);
-            HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
-            HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
-            serverPlayer.sendSystemMessage(Component.literal("Difficulty level set to: " + difficultyLevels.get(levelIndex).getDifficultyName()));
+        List<DifficultyLevel> difficultyLevels = UndeadNights.difficultyConfig.getDifficultyLevels();
+        if (levelIndex <= 0 || levelIndex > difficultyLevels.size()) {
+            source.sendSystemMessage(Component.literal("Invalid difficulty level index!"));
+            return 0;
         }
+        levelIndex--; // Adjust for 0-based index
+        UndeadNights.difficultyConfig.setCurrentDifficultyLevel(difficultyLevels.get(levelIndex));
+        UndeadNights.serverState.setCurrentDifficultyLevelIndex(levelIndex);
+        DifficultyConfig.rememberHordeNightSettings();
+        UndeadNights.serverState.setPossibleHordesIndex(-1);
+        HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
+        HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
+        source.sendSystemMessage(Component.literal("Difficulty level set to: " + difficultyLevels.get(levelIndex).getDifficultyName()));
         return 1;
     }
 
     private int setAutoProgression(CommandSourceStack source, boolean value) {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            UndeadNights.automaticDifficultyProgressionActive = value;
-            serverPlayer.sendSystemMessage(Component.literal("Automatic difficulty progression has been " + (value ? "enabled" : "disabled") + "."));
-        }
+        UndeadNights.automaticDifficultyProgressionActive = value;
+        source.sendSystemMessage(Component.literal("Automatic difficulty progression has been " + (value ? "enabled" : "disabled") + "."));
         return 1;
     }
 
     private int setDynamicScaling(CommandSourceStack source, boolean value) {
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            DifficultySettingDynamicScaling dynamicScaling = UndeadNights.difficultyConfig.getDynamicScaling();
-            dynamicScaling.setDynamicScalingEnabled(value);
-            serverPlayer.sendSystemMessage(Component.literal("Dynamic difficulty scaling has been " + (value ? "enabled" : "disabled") + "."));
-        }
+        DifficultySettingDynamicScaling dynamicScaling = UndeadNights.difficultyConfig.getDynamicScaling();
+        dynamicScaling.setDynamicScalingEnabled(value);
+        source.sendSystemMessage(Component.literal("Dynamic difficulty scaling has been " + (value ? "enabled" : "disabled") + "."));
         return 1;
     }
 
@@ -96,10 +95,9 @@ public class DifficultyLevelCommand {
         UndeadNights.serverState.setCurrentSpeedScale(0.0f);
         UndeadNights.serverState.setCurrentDamageScale(0.0f);
         UndeadNights.serverState.setCurrentArmorScale(0.0f);
+        UndeadNights.serverState.setCurrentHordeScale(0.0);
         UndeadNights.serverState.setCurrentDayScaleCounter(0);
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            serverPlayer.sendSystemMessage(Component.literal("Dynamic difficulty scaling values and day counter have been reset."));
-        }
+        source.sendSystemMessage(Component.literal("Dynamic difficulty scaling values and day counter have been reset."));
         return 1;
     }
 }
