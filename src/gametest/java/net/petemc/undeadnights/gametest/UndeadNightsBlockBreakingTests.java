@@ -252,7 +252,7 @@ public class UndeadNightsBlockBreakingTests {
 
     /**
      * Vanilla zombies (and other zombies like the husk) in a horde get the block breaking goal when they spawn, the
-     * Demolition Zombie of a horde does not. Each one once (before 2.4.0 a vanilla zombie got the block breaking and
+     * Demolition Zombie of a horde does not. Each one once (before 3.0.0 a vanilla zombie got the block breaking and
      * the float goal twice), also when the zombie is loaded again after a restart.
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
@@ -559,7 +559,7 @@ public class UndeadNightsBlockBreakingTests {
 
     /**
      * The extraSpawnInfo "tnt:n" of the horde config gives the Demolition Zombie n TNT (at most 64, "tnt:0" one TNT
-     * that never runs out), without it or with a broken or negative value 3 (before 2.4.0 a negative value gave no TNT).
+     * that never runs out), without it or with a broken or negative value 3 (before 3.0.0 a negative value gave no TNT).
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void demolitionZombieGetsTheTntOfTheHordeConfig(GameTestHelper helper) {
@@ -699,7 +699,7 @@ public class UndeadNightsBlockBreakingTests {
 
     /**
      * The TNT count is saved with the zombie: after loading it again a zombie with "tnt:0" still never runs out of TNT
-     * (before 2.4.0 it had the default 3 again and used up its one TNT).
+     * (before 3.0.0 it had the default 3 again and used up its one TNT).
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void demolitionZombieKeepsItsTntCountWhenLoadedAgain(GameTestHelper helper) {
