@@ -17,6 +17,31 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+// GameTests live in their own source set, so they are not part of the released jar.
+// They are only loaded by the gameTestServer run (mcgradle runGameTestServer).
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+    gametestAnnotationProcessor.extendsFrom annotationProcessor
+}
+
+// ForgeGradle 7 makes one run task per source set. The GameTests (a small mod of their own, "undeadnights_gametest")
+// only run in the gameTestServer run of the gametest source set (runGametestGameTestServer, it has the main source set
+// on its classpath too); runGameTestServer starts that one instead of a server without the tests.
+afterEvaluate {
+    tasks.named('runGameTestServer') {
+        dependsOn 'runGametestGameTestServer'
+        enabled = false
+    }
+}
+
 minecraft {
 
 
