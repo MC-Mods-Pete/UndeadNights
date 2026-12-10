@@ -320,6 +320,74 @@ public class UndeadNightsHordeMobTests {
     }
 
     /**
+     * hordeMobsClimbStrength scales the push up (at most 0.16 times the strength) and the width of the area at the feet
+     * in which a mob finds another one to climb on (0.45 times the strength), not its height: at 2.0 a horde mob 0.6
+     * beside it is enough (at 1.0 not), a horde mob just below the feet still is not. Values outside 0.5 to 2.0 are
+     * limited, without a value it is 1.0.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void climbStrengthScalesThePushAndTheContactArea(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(climbStrength(null));
+             TestFloor floor = TestFloor.above(helper)) {
+            check(GameEvents.climbStrength() == 1.0, "climb strength without a value: " + GameEvents.climbStrength());
+            check(maxPush(floor, 0.05, 0) > 0 && maxPush(floor, 0.05, 0) <= 0.16, "push at 1.0: " + maxPush(floor, 0.05, 0));
+            check(maxPush(floor, 0.6, 0) == 0, "climbing at 1.0 on a horde mob 0.6 beside it");
+        }
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(climbStrength(2.0));
+             TestFloor floor = TestFloor.above(helper)) {
+            check(GameEvents.climbStrength() == 2.0, "climb strength 2.0: " + GameEvents.climbStrength());
+            double push = maxPush(floor, 0.05, 0);
+            check(push > 0.16 && push <= 0.32, "push at 2.0: " + push);
+            check(maxPush(floor, 0.6, 0) > 0, "no climbing at 2.0 on a horde mob 0.6 beside it");
+            check(maxPush(floor, 0.9, 0) == 0, "climbing at 2.0 on a horde mob 0.9 beside it");
+            // the other mob's head 0.3 below the feet (the area reaches 0.225 down, also at 2.0)
+            check(maxPush(floor, 0.05, -0.3) == 0, "climbing at 2.0 on a horde mob below the feet");
+        }
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(climbStrength(0.5));
+             TestFloor floor = TestFloor.above(helper)) {
+            double push = maxPush(floor, 0.05, 0);
+            check(push > 0 && push <= 0.08, "push at 0.5: " + push);
+        }
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(climbStrength(5.0))) {
+            check(GameEvents.climbStrength() == 2.0, "climb strength 5.0 not limited to 2.0: " + GameEvents.climbStrength());
+        }
+        try (TestEnv env = new TestEnv(level.getServer()).difficulty(climbStrength(0.1))) {
+            check(GameEvents.climbStrength() == 0.5, "climb strength 0.1 not limited to 0.5: " + GameEvents.climbStrength());
+        }
+        helper.succeed();
+    }
+
+    /** Default difficulty config with hordeMobsClimbStrength of the first level (removed with null). */
+    private static JsonObject climbStrength(Double strength) {
+        JsonObject difficulty = TestEnv.defaultDifficulty();
+        JsonObject hordeMobs = TestEnv.level(difficulty, 0).getAsJsonObject("difficultySettingsHordeMobs");
+        hordeMobs.remove("hordeMobsClimbStrength");
+        if (strength != null) hordeMobs.addProperty("hordeMobsClimbStrength", strength);
+        return difficulty;
+    }
+
+    /**
+     * Highest push up in 40 climbing checks of a horde zombie 3 blocks above the floor with an elite zombie dx beside
+     * it, whose head is dy above the climber's feet (dy 0: the elite zombie stands at the same height). 0 if never.
+     */
+    private static double maxPush(TestFloor floor, double dx, double dy) {
+        Zombie climber = mob(floor, ModEntities.HORDE_ZOMBIE.get(), 0, -4);
+        climber.setPos(climber.getX(), climber.getY() + 3, climber.getZ());
+        Zombie other = mob(floor, ModEntities.ELITE_ZOMBIE.get(), dx, -4);
+        other.setPos(other.getX(), climber.getY() + (dy == 0 ? 0 : dy - other.getBbHeight()), other.getZ());
+        floor.level.addFreshEntity(climber);
+        floor.level.addFreshEntity(other);
+        double max = 0;
+        for (int i = 0; i < 40; i++) {
+            if (pushedUp(climber)) max = Math.max(max, climber.getDeltaMovement().y);
+        }
+        climber.discard();
+        other.discard();
+        return max;
+    }
+
+    /**
      * A mob of the type at x (relative) with an elite zombie standing a bit beside it in it; with a state, the mob
      * belongs to a horde (UUID in spawnedHordeMobs before it is added).
      */
