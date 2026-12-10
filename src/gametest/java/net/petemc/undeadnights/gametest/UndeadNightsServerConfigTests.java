@@ -298,7 +298,7 @@ public class UndeadNightsServerConfigTests {
     }
 
     /**
-     * hordeWavesCanSpawnInWater false: no horde on water, one or two blocks deep (before 2.4.0 the check looked at the
+     * hordeWavesCanSpawnInWater false: no horde on water, one or two blocks deep (before 3.0.0 the check looked at the
      * block below the top block and let the horde spawn on one block of water), with the option the horde spawns on
      * the water.
      */

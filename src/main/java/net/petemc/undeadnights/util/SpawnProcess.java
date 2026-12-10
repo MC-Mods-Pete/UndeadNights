@@ -92,7 +92,7 @@ public class SpawnProcess {
 
     /**
      * The hordes of listOfPossibleHordes for the dimension of the level: the ids whose horde has this "dimension" in
-     * the horde config (variant 2). If none of them fits, all of them (as before 2.4.0, e.g. a Nether without own
+     * the horde config (variant 2). If none of them fits, all of them (as before 3.0.0, e.g. a Nether without own
      * hordes gets the hordes of the Overworld). Ids that are no horde only stay in the unfiltered list (they fall back
      * to the default horde later as before).
      */

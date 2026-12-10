@@ -286,8 +286,8 @@ public class UndeadNightsHordeMobTests {
 
     /**
      * Only the mod's zombies and mobs of a horde climb: a vanilla zombie or zombified piglin outside a horde does not
-     * (they are in the horde_mobs tag, so before 2.4.0 every one of them climbed, e.g. zombified piglins in the
-     * Nether). With hordeMobsCanClimbEachOther off nothing climbs (the option was ignored before 2.4.0).
+     * (they are in the horde_mobs tag, so before 3.0.0 every one of them climbed, e.g. zombified piglins in the
+     * Nether). With hordeMobsCanClimbEachOther off nothing climbs (the option was ignored before 3.0.0).
      */
     @GameTest(template = TEMPLATE, batch = SYNC)
     public static void onlyHordeMobsClimbAndOnlyWithTheOption(GameTestHelper helper) {
