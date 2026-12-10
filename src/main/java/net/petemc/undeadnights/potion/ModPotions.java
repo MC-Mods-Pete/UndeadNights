@@ -1,38 +1,36 @@
 package net.petemc.undeadnights.potion;
 
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.item.Items;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.Potions;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.Potions;
 import net.petemc.undeadnights.UndeadNights;
-import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.item.ModItems;
-import net.petemc.undeadnights.mixin.BrewingRecipeRegistryMixin;
+import net.petemc.undeadnights.mixin.PotionBrewingInvoker;
 
+import java.util.function.Supplier;
+
+/** Potions of the mod. Suppliers like the DeferredRegister of Forge, so the shared code stays the same. */
 public class ModPotions {
-    public static final Potion LURE_HORDE_POTION = registerPotion("lure_horde_potion",
-            new Potion(new StatusEffectInstance(ModEffects.LURE_HORDE, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 20, 0)));
+    private static final Potion LURE_HORDE_POTION_POTION = register("lure_horde_potion",
+            new Potion(new MobEffectInstance(ModEffects.LURE_HORDE.get(), UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 20, 0)));
+    private static final Potion STRONG_LURE_HORDE_POTION_POTION = register("strong_lure_horde_potion",
+            new Potion(new MobEffectInstance(ModEffects.STRONG_LURE_HORDE.get(), UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 2 * 20, 0)));
 
-    public static final Potion STRONG_LURE_HORDE_POTION = registerPotion("strong_lure_horde_potion",
-            new Potion(new StatusEffectInstance(ModEffects.STRONG_LURE_HORDE, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 2 * 20, 0)));
+    public static final Supplier<Potion> LURE_HORDE_POTION = () -> LURE_HORDE_POTION_POTION;
+    public static final Supplier<Potion> STRONG_LURE_HORDE_POTION = () -> STRONG_LURE_HORDE_POTION_POTION;
 
-    private static Potion registerPotion(String name, Potion potion) {
-        return Registry.register(Registries.POTION, new Identifier(UndeadNights.MOD_ID, name), potion);
+    private static Potion register(String name, Potion potion) {
+        return Registry.register(BuiltInRegistries.POTION, new ResourceLocation(UndeadNights.MOD_ID, name), potion);
     }
 
+    /** Registers the potions (static initializer) and the brewing recipes; the configs must be loaded before. */
     public static void registerPotions() {
-        UndeadNights.LOGGER.info("Registering Mod Potions for " + UndeadNights.MOD_ID);
-        registerPotionRecipes();
-    }
-
-    private static void registerPotionRecipes() {
-        BrewingRecipeRegistryMixin.invokeRegisterPotionRecipe(Potions.AWKWARD, ModItems.SLIMY_ROTTEN_FLESH,
-                ModPotions.LURE_HORDE_POTION);
-        BrewingRecipeRegistryMixin.invokeRegisterPotionRecipe(ModPotions.LURE_HORDE_POTION, ModItems.SLIMY_ROTTEN_FLESH,
-                ModPotions.STRONG_LURE_HORDE_POTION);
+        // Fabric API for 1.20.1 has no brewing registry, PotionBrewing.addMix is private
+        PotionBrewingInvoker.undeadnights$addMix(Potions.AWKWARD, ModItems.SLIMY_ROTTEN_FLESH.get(), LURE_HORDE_POTION_POTION);
+        PotionBrewingInvoker.undeadnights$addMix(LURE_HORDE_POTION_POTION, ModItems.SLIMY_ROTTEN_FLESH.get(), STRONG_LURE_HORDE_POTION_POTION);
     }
 }

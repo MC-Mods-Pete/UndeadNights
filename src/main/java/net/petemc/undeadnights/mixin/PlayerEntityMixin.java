@@ -1,27 +1,23 @@
 package net.petemc.undeadnights.mixin;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.world.Heightmap;
-import net.minecraft.world.World;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
+import net.petemc.undeadnights.util.CaveDetection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
-@Mixin(PlayerEntity.class)
+@Mixin(Player.class)
 public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
     @Unique
     private boolean hasHordeLureEffect = false;
+    @Unique
+    private boolean lureEffectFromKill = false;
+    @Unique
+    private long lureHordeCooldownUntil = 0L;
     @Unique
     private boolean isInCave = false;
     @Unique
@@ -48,6 +44,26 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
     }
 
     @Override
+    public void undeadnights_setLureEffectFromKill(boolean lureEffectFromKill) {
+        this.lureEffectFromKill = lureEffectFromKill;
+    }
+
+    @Override
+    public boolean undeadnights_isLureEffectFromKill() {
+        return lureEffectFromKill;
+    }
+
+    @Override
+    public void undeadnights_setLureHordeCooldownUntil(long gameTime) {
+        lureHordeCooldownUntil = gameTime;
+    }
+
+    @Override
+    public long undeadnights_getLureHordeCooldownUntil() {
+        return lureHordeCooldownUntil;
+    }
+
+    @Override
     public void undeadnights_setIsInCave(boolean isInCaveValue) {
         isInCave = isInCaveValue;
     }
@@ -62,24 +78,24 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
         return isInCaveStageOne;
     }
 
-    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/player/PlayerEntity;updatePose()V", shift = At.Shift.AFTER))
+    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;updatePlayerPose()V", shift = At.Shift.AFTER))
     public void tick(CallbackInfo ci) {
-        PlayerEntity player = (PlayerEntity) (Object) this;
+        Player player = (Player) (Object) this;
 
-        if (!player.getWorld().isClient()) {
+        if (!player.level().isClientSide()) {
             if (coolDown > 0) {
                 coolDown--;
             } else {
                 coolDown = 5 * 20;
 
-                this.isInCaveStageOne = caveCheckStageOne(player.getWorld(), player.getBlockPos());
+                this.isInCaveStageOne = CaveDetection.stageOne(player.level(), player.blockPosition());
 
                 if (isInCaveStageOne) {
                     if (delay > 0) {
                         delay--;
                     } else {
                         delay = 3;
-                        isInCaveStageTwo = caveCheckStageTwo(player.getWorld(), player.getBlockPos());
+                        isInCaveStageTwo = CaveDetection.stageTwo(player.level(), player.blockPosition());
                         if (isInCaveStageTwo) {
                             undeadnights_setIsInCave(true);
                         }
@@ -102,84 +118,17 @@ public class PlayerEntityMixin implements UndeadNightsExtendedPlayer {
         }
     }
 
-    // Stage one: quick check for obvious surface locations
-    @Unique
-    private static boolean caveCheckStageOne(World level, BlockPos pos) {
-        int layersAbove = 0;
-        int x = pos.getX();
-        int z = pos.getZ();
-        int y;
-
-        y = level.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
-        if (y == pos.getY()) {
-            return false; // on surface
-        }
-
-        y = level.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
-        if (y == pos.getY()) {
-            return false; // on surface
-        }
-
-        BlockPos.Mutable checkPos = new BlockPos.Mutable(x, pos.getY() + 1, z);
-        while (checkPos.getY() < y) {
-            BlockState state = level.getBlockState(checkPos);
-
-            if (state.isAir()) {
-                layersAbove = 0;
-                checkPos.move(0, 1, 0);
-                continue;
-            }
-            if (state.isOf(Blocks.WATER)) {
-                layersAbove = 0;
-                checkPos.move(0, 1, 0);
-                continue;
-            }
-            if ((state.isOf(Blocks.DEEPSLATE)) && (checkPos.getY() > 8)) {
-                layersAbove = 0;
-                checkPos.move(0, 1, 0);
-                continue;
-            }
-            if (state.isOf(Blocks.COBBLESTONE)) {
-                layersAbove = 0;
-                checkPos.move(0, 1, 0);
-                continue;
-            }
-            if (state.isIn(BlockTags.LEAVES)) {
-                layersAbove = 0;
-                checkPos.move(0, 1, 0);
-                continue;
-            }
-            layersAbove++;
-            if (layersAbove > 3) {
-                return true;
-            }
-            checkPos.move(0, 1, 0);
-        }
-        return false; // too few layers above -> do not consider as cave
-    }
-
-    // Stage two: more thorough check for surface proximity
-    @Unique
-    private static boolean caveCheckStageTwo(World level, BlockPos pos) {
-        Box box = new Box(pos).expand(10, 0, 10);
-        AtomicBoolean isCave = new AtomicBoolean(true);
-        BlockPos.Mutable.stream(box)
-                .forEach(c -> {
-                    int y1 = level.getTopY(Heightmap.Type.MOTION_BLOCKING, c.getX(), c.getZ());
-                    if ((c.getY() + 5) >= y1) {
-                        isCave.set(false);
-                    }
-                });
-        return isCave.get();
-    }
-
-    @Inject(method = "readCustomDataFromNbt", at = @At("TAIL"))
-    private void injectToReadNbt(NbtCompound nbt, CallbackInfo ci) {
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void injectToReadNbt(CompoundTag nbt, CallbackInfo ci) {
         this.isInCave = nbt.getBoolean("undeadnights_is_player_in_cave");
+        this.lureEffectFromKill = nbt.getBoolean("undeadnights_lure_effect_from_kill");
+        this.lureHordeCooldownUntil = nbt.getLong("undeadnights_lure_horde_cooldown_until");
     }
 
-    @Inject(method = "writeCustomDataToNbt", at = @At("TAIL"))
-    private void injectToWriteNbt(NbtCompound nbt, CallbackInfo ci) {
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    private void injectToWriteNbt(CompoundTag nbt, CallbackInfo ci) {
         nbt.putBoolean("undeadnights_is_player_in_cave", this.isInCave);
+        nbt.putBoolean("undeadnights_lure_effect_from_kill", this.lureEffectFromKill);
+        nbt.putLong("undeadnights_lure_horde_cooldown_until", this.lureHordeCooldownUntil);
     }
 }

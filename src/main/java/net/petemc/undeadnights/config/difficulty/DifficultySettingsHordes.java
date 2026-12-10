@@ -1,5 +1,6 @@
 package net.petemc.undeadnights.config.difficulty;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class DifficultySettingsHordes {

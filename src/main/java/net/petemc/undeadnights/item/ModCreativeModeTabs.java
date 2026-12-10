@@ -1,37 +1,47 @@
 package net.petemc.undeadnights.item;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionUtils;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.potion.PotionUtil;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.potion.ModPotions;
 
+
 public class ModCreativeModeTabs {
-    public static final ItemGroup UNDEAD_NIGHTS_ITEMS_TAB = Registry.register(Registries.ITEM_GROUP,
-            new Identifier(UndeadNights.MOD_ID, "undeadnights"),
-            FabricItemGroup.builder().displayName(Text.translatable("itemgroup.undeadnights"))
-                    .icon(() -> new ItemStack(ModItems.SLIMY_ROTTEN_FLESH)).entries((displayContext, entries) -> {
-                        entries.add(ModItems.SLIMY_ROTTEN_FLESH);
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.POTION), ModPotions.LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.LINGERING_POTION), ModPotions.LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.SPLASH_POTION), ModPotions.LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.TIPPED_ARROW), ModPotions.LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.POTION), ModPotions.STRONG_LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.LINGERING_POTION), ModPotions.STRONG_LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.SPLASH_POTION), ModPotions.STRONG_LURE_HORDE_POTION));
-                        entries.add(PotionUtil.setPotion(new ItemStack(Items.TIPPED_ARROW), ModPotions.STRONG_LURE_HORDE_POTION));
-                        entries.add(ModItems.HORDE_ZOMBIE_SPAWN_EGG);
-                        entries.add(ModItems.ELITE_ZOMBIE_SPAWN_EGG);
-                        entries.add(ModItems.DEMOLITION_ZOMBIE_SPAWN_EGG);
+    public static final CreativeModeTab UNDEAD_NIGHTS_ITEMS_TAB = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+            new ResourceLocation(UndeadNights.MOD_ID, "undead_nights_items_tab"),
+            FabricItemGroup.builder().icon(() -> new ItemStack(ModItems.SLIMY_ROTTEN_FLESH.get()))
+                    .title(Component.translatable("itemgroup.undeadnights"))
+                    .displayItems((itemDisplayParameters, output) -> {
+                        output.accept(ModItems.SLIMY_ROTTEN_FLESH.get());
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.POTION), ModPotions.LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.LINGERING_POTION), ModPotions.LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), ModPotions.LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.TIPPED_ARROW), ModPotions.LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.POTION), ModPotions.STRONG_LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.LINGERING_POTION), ModPotions.STRONG_LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), ModPotions.STRONG_LURE_HORDE_POTION.get()));
+                        output.accept(PotionUtils.setPotion(new ItemStack(Items.TIPPED_ARROW), ModPotions.STRONG_LURE_HORDE_POTION.get()));
+                        output.accept(ModItems.HORDE_ZOMBIE_SPAWN_EGG.get());
+                        output.accept(ModItems.ELITE_ZOMBIE_SPAWN_EGG.get());
+                        output.accept(ModItems.DEMOLITION_ZOMBIE_SPAWN_EGG.get());
                     }).build());
 
     public static void registerItemGroups() {
         UndeadNights.LOGGER.info("Registering Item Groups for " + UndeadNights.MOD_ID);
+        // the spawn eggs also in the vanilla tab (NeoForge: BuildCreativeModeTabContentsEvent)
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.SPAWN_EGGS).register(entries -> {
+            entries.accept(ModItems.HORDE_ZOMBIE_SPAWN_EGG.get());
+            entries.accept(ModItems.ELITE_ZOMBIE_SPAWN_EGG.get());
+            entries.accept(ModItems.DEMOLITION_ZOMBIE_SPAWN_EGG.get());
+        });
     }
 }
