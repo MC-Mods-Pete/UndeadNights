@@ -40,20 +40,27 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.minecraft.core.registries.BuiltInRegistries;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLPaths;
 import net.petemc.undeadnights.UndeadNights;
+import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.item.ModItems;
 import net.petemc.undeadnights.potion.ModPotions;
 import net.petemc.undeadnights.util.ModTags;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Smoke tests for the data of the mod (loot tables, recipe, brewing, tags, biome modifiers, spawn eggs).
+ * Smoke tests for the data of the mod (loot tables, recipe, brewing, tags, biome modifiers, spawn eggs, texts of the config screen).
  * A file in an old or wrong format is often dropped or misread by Minecraft without a crash, only with a line in the log;
  * these tests make that visible, also after porting to another Minecraft version.
  * They only read registries and data, the state of the mod is not changed.
@@ -264,6 +271,41 @@ public class UndeadNightsDataTests {
             ItemStack picked = mob.getPickResult();
             check(picked.is(eggs.get(i)), "picking " + name(types.get(i)) + " gives " + picked + " instead of its spawn egg");
             mob.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The NeoForge config screen (UndeadNightsClient) shows the server config with the lang keys
+     * {@code undeadnights.configuration.<option>} and {@code .tooltip}, plus the title and the section of the config file.
+     * Without them it shows the raw keys. Every option needs both in en_us and de_de, and no key may name an option that
+     * does not exist (renamed or removed option).
+     */
+    @GameTest(template = TEMPLATE, batch = DATA)
+    public static void everyServerConfigOptionHasTextsForTheConfigScreen(GameTestHelper helper) throws Exception {
+        String prefix = UndeadNights.MOD_ID + ".configuration.";
+        // the section key is made from the file name of the config
+        String file = UndeadNights.MOD_ID + "-server.toml";
+        // NeoForge 1.21 keeps server configs in the config folder, not in the world
+        check(Files.exists(FMLPaths.CONFIGDIR.get().resolve(file)),
+                "server config is not " + file + ", the section keys of the lang files do not fit");
+        String section = "section." + file.replaceAll("[^a-zA-Z0-9]+", ".");
+        Set<String> options = MainConfig.SPEC_SERVER.getSpec().valueMap().keySet();
+        check(options.size() > 30, "only " + options.size() + " server config options found");
+        for (String lang : List.of("en_us", "de_de")) {
+            Path path = ModList.get().getModFileById(UndeadNights.MOD_ID).getFile().findResource("assets", UndeadNights.MOD_ID, "lang", lang + ".json");
+            JsonObject texts = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            Set<String> needed = new HashSet<>(List.of(prefix + "title", prefix + section, prefix + section + ".title"));
+            for (String option : options) {
+                needed.add(prefix + option);
+                needed.add(prefix + option + ".tooltip");
+            }
+            for (String key : needed) {
+                check(texts.has(key) && !texts.get(key).getAsString().isBlank(), lang + ": no text for " + key);
+            }
+            for (String key : texts.keySet()) {
+                check(!key.startsWith(prefix) || needed.contains(key), lang + ": " + key + " is not a config option");
+            }
         }
         helper.succeed();
     }
