@@ -94,8 +94,8 @@ public class DemolitionZombieEntity extends Zombie  {
         }
 
         double healthScaleFactor = 0.0;
-        double damageScaleFactor = 0.0;
         double speedScaleFactor = 0.0;
+        double damageScaleFactor = 0.0;
         double armorScaleFactor = 0.0;
 
         if (UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
@@ -108,7 +108,7 @@ public class DemolitionZombieEntity extends Zombie  {
 
             healthScaleFactor = healthScaleFactor + UndeadNights.serverState.getCurrentHealthScale();
             speedScaleFactor = speedScaleFactor + UndeadNights.serverState.getCurrentSpeedScale();
-            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDayScaleCounter();
+            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDamageScale();
             armorScaleFactor = armorScaleFactor + UndeadNights.serverState.getCurrentArmorScale();
 
             if (healthScaleFactor > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale()) {
@@ -271,6 +271,21 @@ public class DemolitionZombieEntity extends Zombie  {
         return super.hurt(pSource, pAmount);
     }
 
+    // numberTnt is saved with the zombie: 0 means one TNT that never runs out, which the TNT stack alone does not tell
+    @Override
+    public void addAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("NumberTnt", this.numberTnt);
+    }
+
+    @Override
+    public void readAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("NumberTnt")) {
+            this.numberTnt = tag.getInt("NumberTnt");
+        }
+    }
+
     public void setNumberTnt(int value) {
         this.numberTnt = value;
     }
@@ -285,6 +300,7 @@ public class DemolitionZombieEntity extends Zombie  {
                         MainConfig.getDemolitionZombiesSpawnNaturally()
                                 && UndeadNights.serverState.getIsNaturalSpawningOk()
                                 && !(serverLevel.getBiome(pos).is(Biomes.MUSHROOM_FIELDS))
+                                && !(serverLevel.getBiome(pos).is(Biomes.DEEP_DARK))
                                 && serverLevel.getDifficulty() != Difficulty.PEACEFUL
                                 && Monster.isDarkEnoughToSpawn(serverLevel, pos, random)
                                 && Mob.checkMobSpawnRules(entityType, serverLevel, reason, pos, random));

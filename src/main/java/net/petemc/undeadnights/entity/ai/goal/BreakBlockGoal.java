@@ -7,18 +7,23 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
 import net.petemc.undeadnights.command.HordeMobsCommand;
 import net.petemc.undeadnights.config.MainConfig;
-import net.petemc.undeadnights.entity.EliteZombieEntity;
-import net.petemc.undeadnights.entity.HordeZombieEntity;
+import net.petemc.undeadnights.util.MobGriefing;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class BreakBlockGoal extends Goal {
     private final Zombie mob;
@@ -30,6 +35,47 @@ public class BreakBlockGoal extends Goal {
 
     public BreakBlockGoal(Zombie mob) {
         this.mob = mob;
+    }
+
+    /** Ticks between two checks for pointed dripstone around a zombie (ForgeEvents.onEntityTick). */
+    public static final int DRIPSTONE_CHECK_INTERVAL = 4;
+
+    /**
+     * Zombies with this goal smash pointed dripstone next to them at once, at the height of their feet and head (not
+     * above: stalactites would fall). Vanilla pathfinding leads zombies right through stalagmites, and they get caught
+     * on the thin collision boxes (ISSUE-026). Same rules as the block breaking of the goal (option of the difficulty
+     * level, mobGriefing, a target), but no tier and no break time. The dripstone drops as items.
+     */
+    public static void smashPointedDripstone(Zombie zombie) {
+        if (!HordeMobsCommand.hordeZombiesCanBreakBlocks || zombie.getTarget() == null) {
+            return;
+        }
+        Level level = zombie.level;
+        AABB box = zombie.getBoundingBox().inflate(0.25, 0, 0.25);
+        int minY = Mth.floor(box.minY);
+        int maxY = Mth.floor(box.minY + Math.min(1.0, box.getYsize() - 0.01));
+        List<BlockPos> dripstone = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(box.minX), minY, Mth.floor(box.minZ), Mth.floor(box.maxX), maxY, Mth.floor(box.maxZ))) {
+            if (level.getBlockState(pos).is(Blocks.POINTED_DRIPSTONE)) {
+                dripstone.add(pos.immutable());
+            }
+        }
+        if (dripstone.isEmpty() || !hasGoal(zombie) || !MobGriefing.isAllowed(zombie)) {
+            return;
+        }
+        for (BlockPos pos : dripstone) {
+            level.destroyBlock(pos, true, zombie);
+        }
+    }
+
+    /** True if the zombie has this goal (horde and elite zombies, vanilla zombies of a horde). */
+    private static boolean hasGoal(Zombie zombie) {
+        for (WrappedGoal goal : zombie.goalSelector.getAvailableGoals()) {
+            if (goal.getGoal() instanceof BreakBlockGoal) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static float blockPosDistance(Entity entity, BlockPos pos) {
@@ -55,12 +101,6 @@ public class BreakBlockGoal extends Goal {
 
     @Override
     public void start() {
-        if (this.mob instanceof HordeZombieEntity hordeZombie) {
-            hordeZombie.setBreakingBlock(true);
-        }
-        if (this.mob instanceof EliteZombieEntity eliteZombie) {
-            eliteZombie.setBreakingBlock(true);
-        }
         if (this.mob instanceof BlockBreakingZombie zombie) {
             zombie.setBreakingBlock(true);
         }
@@ -88,8 +128,8 @@ public class BreakBlockGoal extends Goal {
         breakProgress = 0;
         targetBlock = null;
         scaledTargetDestroyTime = 0;
-        if (this.mob instanceof HordeZombieEntity hordeZombie) {
-            hordeZombie.setBreakingBlock(false);
+        if (this.mob instanceof BlockBreakingZombie zombie) {
+            zombie.setBreakingBlock(false);
         }
         mob.getNavigation().recomputePath();
     }
@@ -108,6 +148,10 @@ public class BreakBlockGoal extends Goal {
         }
 
         if (this.mob.getRandom().nextFloat() < 0.4F) {
+            return false;
+        }
+
+        if (!MobGriefing.isAllowed(this.mob)) {
             return false;
         }
 
