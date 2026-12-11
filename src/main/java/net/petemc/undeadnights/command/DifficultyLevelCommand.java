@@ -2,9 +2,10 @@
 package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
@@ -19,13 +20,13 @@ public class DifficultyLevelCommand {
 
     public DifficultyLevelCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+            .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
             .then(Commands.literal("difficulty")
                 .then(Commands.literal("query")
                     .executes(ctx -> queryDifficulty(ctx.getSource())))
                 .then(Commands.literal("set")
-                    .then(Commands.argument("levelIndex", IntegerArgumentType.integer(1))
-                        .executes(ctx -> setDifficulty(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "levelIndex")))))
+                    .then(Commands.argument("levelIndex", IntegerArgument.integer(1))
+                        .executes(ctx -> setDifficulty(ctx.getSource(), IntegerArgument.getInteger(ctx, "levelIndex")))))
                 .then(Commands.literal("auto_progression")
                     .then(Commands.literal("enable")
                         .executes(ctx -> setAutoProgression(ctx.getSource(), true)))

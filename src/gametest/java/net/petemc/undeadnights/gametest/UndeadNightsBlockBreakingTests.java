@@ -426,8 +426,9 @@ public class UndeadNightsBlockBreakingTests {
      * dependency of the GameTests only). With the default config of SecurityCraft all reinforced blocks are
      * unbreakable (destroy time -1), so they are never broken, also without the option; other blocks of SecurityCraft
      * (crystal quartz) are broken like vanilla blocks.
+     * Not registered for 26.4: there is no SecurityCraft for Minecraft 26.4 yet (the 26.3 version does not load).
+     * Add the annotation @UndeadNightsGameTest(batch = SYNC) and the dependency in build.gradle again once it exists.
      */
-    @UndeadNightsGameTest(batch = SYNC)
     public static void securityCraftReinforcedBlocksAreNotBroken(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         List<ServerPlayer> players = new ArrayList<>();

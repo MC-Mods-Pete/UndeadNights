@@ -1,7 +1,7 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.147'
+    id 'net.neoforged.moddev' version '2.0.150'
     id 'idea'
 }
 
@@ -171,10 +171,11 @@ dependencies {
 
     //implementation "curse.maven:comforts-276951:${comforts_version}"
 
-    runtimeOnly "curse.maven:jade-324717:${jade_version}"
+    runtimeOnly "maven.modrinth:jade:${jade_version}"
 
-    // only for the GameTests: SecurityCraft for the test of securityCraftCompatibility (reinforced blocks)
-    gametestRuntimeOnly "maven.modrinth:security-craft:${securitycraft_version}"
+    // only for the GameTests: SecurityCraft for the test of securityCraftCompatibility (reinforced blocks);
+    // there is no SecurityCraft for Minecraft 26.4 yet, the test is not registered until then
+    //gametestRuntimeOnly "maven.modrinth:security-craft:${securitycraft_version}"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

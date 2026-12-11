@@ -33,9 +33,9 @@ public class ModEntities {
     public static final Supplier<EntityType<DemolitionZombieProjectileEntity>> TNT_PROJECTILE =
             ENTITY_TYPES.register("tnt_projectile", () ->
                     EntityType.Builder.<DemolitionZombieProjectileEntity>of(DemolitionZombieProjectileEntity::new, MobCategory.MISC)
-                    .setShouldReceiveVelocityUpdates(true)
-                    .setTrackingRange(64)
-                    .setUpdateInterval(1)
+                    // velocity updates are on by default (since 26.4 there is only Builder.dontTrackDeltas)
+                    .clientTrackingRange(64)
+                    .updateInterval(1)
                     .sized(0.5F, 0.5F)
                     .noSummon()
                     .build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID,"tnt_projectile"))));

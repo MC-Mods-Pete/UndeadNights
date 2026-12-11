@@ -276,8 +276,7 @@ public class UndeadNightsDataTests {
         List<EntityType<? extends Mob>> types = hordeZombieTypes();
         for (int i = 0; i < eggs.size(); i++) {
             check(eggs.get(i) instanceof SpawnEggItem, eggs.get(i) + " is not a spawn egg");
-            EntityType<?> spawned = ((SpawnEggItem) eggs.get(i)).getType(new ItemStack(eggs.get(i)));
-            check(spawned == types.get(i), eggs.get(i) + " spawns " + name(spawned) + " instead of " + name(types.get(i)));
+            check(SpawnEggItem.spawnsEntity(new ItemStack(eggs.get(i)), types.get(i)), eggs.get(i) + " does not spawn " + name(types.get(i)));
             Mob mob = types.get(i).create(level, EntitySpawnReason.COMMAND);
             check(mob != null, "could not create " + name(types.get(i)));
             check(SpawnEggItem.byId(types.get(i)).map(Holder::value).orElse(null) == eggs.get(i), "no spawn egg found for " + name(types.get(i)));

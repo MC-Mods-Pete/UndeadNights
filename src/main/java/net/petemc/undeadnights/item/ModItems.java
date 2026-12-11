@@ -17,15 +17,15 @@ public class ModItems {
             DeferredRegister.createItems(UndeadNights.MOD_ID);
 
     public static final DeferredHolder<Item, SpawnEggItem> HORDE_ZOMBIE_SPAWN_EGG = ITEMS.register("horde_zombie_spawn_egg",
-            () -> new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.HORDE_ZOMBIE.get())
+            () -> new SpawnEggItem(new Item.Properties().spawns(ModEntities.HORDE_ZOMBIE.get())
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "horde_zombie_spawn_egg")))));
 
     public static final DeferredHolder<Item, SpawnEggItem> ELITE_ZOMBIE_SPAWN_EGG = ITEMS.register("elite_zombie_spawn_egg",
-            () -> new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.ELITE_ZOMBIE.get())
+            () -> new SpawnEggItem(new Item.Properties().spawns(ModEntities.ELITE_ZOMBIE.get())
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "elite_zombie_spawn_egg")))));
 
     public static final DeferredHolder<Item, SpawnEggItem> DEMOLITION_ZOMBIE_SPAWN_EGG = ITEMS.register("demolition_zombie_spawn_egg",
-            () -> new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.DEMOLITION_ZOMBIE.get())
+            () -> new SpawnEggItem(new Item.Properties().spawns(ModEntities.DEMOLITION_ZOMBIE.get())
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "demolition_zombie_spawn_egg")))));
 
     public static final DeferredItem<Item> SLIMY_ROTTEN_FLESH = ITEMS.register("slimy_rotten_flesh",

@@ -1,9 +1,10 @@
 package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
@@ -15,11 +16,11 @@ import net.petemc.undeadnights.world.spawner.HordeSpawner;
 public class SetDefaultHordeCommand {
     public SetDefaultHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("default_horde")
-                .then(Commands.argument("hordeId", IntegerArgumentType.integer(1))
+                .then(Commands.argument("hordeId", IntegerArgument.integer(1))
                 .executes((command) -> {
-                    return defaultHorde(command.getSource(), IntegerArgumentType.getInteger(command, "hordeId"));
+                    return defaultHorde(command.getSource(), IntegerArgument.getInteger(command, "hordeId"));
                 }))));
     }
 

@@ -14,7 +14,8 @@ public class PersistentEntitySectionManagerMixin
 {
     @Inject(method = "unloadEntity", at = @At("HEAD"))
     public void unloadEntity (EntityAccess entityAccess, CallbackInfo ci) {
-        if (UndeadNights.serverState.spawnedHordeMobs.contains(entityAccess.getUUID())) {
+        // entities can be unloaded before the server state is loaded (NeoForge 26.4 beta crashed here on the first save)
+        if ((UndeadNights.serverState != null) && UndeadNights.serverState.spawnedHordeMobs.contains(entityAccess.getUUID())) {
             UndeadNights.globalSpawnCounter--;
             if (MainConfig.getPrintDebugMessages()) {
                 UndeadNights.LOGGER.info("UNLOAD GlobalSpawnCount: {} {} {}", UndeadNights.globalSpawnCounter, "UNLOADED_TO_CHUNK", entityAccess.getUUID());
