@@ -15,13 +15,13 @@ import net.petemc.undeadnights.entity.ModEntities;
 
 public class ModItems {
     public static final Item HORDE_ZOMBIE_SPAWN_EGG = registerItem("horde_zombie_spawn_egg",
-            new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.HORDE_ZOMBIE)
+            new SpawnEggItem(new Item.Properties().spawns(ModEntities.HORDE_ZOMBIE)
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "horde_zombie_spawn_egg")))));
     public static final Item ELITE_ZOMBIE_SPAWN_EGG = registerItem("elite_zombie_spawn_egg",
-            new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.ELITE_ZOMBIE)
+            new SpawnEggItem(new Item.Properties().spawns(ModEntities.ELITE_ZOMBIE)
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "elite_zombie_spawn_egg")))));
     public static final Item DEMOLITION_ZOMBIE_SPAWN_EGG = registerItem("demolition_zombie_spawn_egg",
-            new SpawnEggItem(new Item.Properties().spawnEgg(ModEntities.DEMOLITION_ZOMBIE)
+            new SpawnEggItem(new Item.Properties().spawns(ModEntities.DEMOLITION_ZOMBIE)
                     .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "demolition_zombie_spawn_egg")))));
     public static final Item SLIMY_ROTTEN_FLESH = registerItem("slimy_rotten_flesh", new Item(new Item.Properties()
             .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(UndeadNights.MOD_ID, "slimy_rotten_flesh")))));

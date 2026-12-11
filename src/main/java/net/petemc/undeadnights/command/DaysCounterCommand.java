@@ -1,8 +1,9 @@
 package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
@@ -17,11 +18,11 @@ import net.petemc.undeadnights.util.StateSaverAndLoader;
 public class DaysCounterCommand {
     public DaysCounterCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("days_counter")
                         .then(Commands.literal("set")
-                                .then(Commands.argument("days", IntegerArgumentType.integer(1))
-                                        .executes(ctx -> setDaysCounter(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "days")))))
+                                .then(Commands.argument("days", IntegerArgument.integer(1))
+                                        .executes(ctx -> setDaysCounter(ctx.getSource(), IntegerArgument.getInteger(ctx, "days")))))
                         .then(Commands.literal("reset")
                                 .executes(ctx -> setDaysCounter(ctx.getSource(), hordeNights().getDaysBetweenHordeNights())))));
     }

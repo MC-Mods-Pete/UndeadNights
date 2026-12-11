@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -226,7 +227,7 @@ public class GameEvents {
     /** hordeMobsClimbStrength of the current difficulty level, limited to 0.5 to 2.0 (1.0 if not set). */
     public static double climbStrength() {
         Double strength = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsClimbStrength();
-        return strength == null || strength.isNaN() ? 1.0D : Mth.clamp(strength, MIN_CLIMB_STRENGTH, MAX_CLIMB_STRENGTH);
+        return strength == null || strength.isNaN() ? 1.0D : Math.clamp(strength, MIN_CLIMB_STRENGTH, MAX_CLIMB_STRENGTH);
     }
 
     /**
@@ -286,7 +287,7 @@ public class GameEvents {
         }
         HordeStatistics.onPlayerLoggedIn(serverPlayer);
         // tell operators (and the singleplayer owner) on every login that a config file is broken
-        if (Commands.LEVEL_GAMEMASTERS.check(serverPlayer.permissions()) || serverPlayer.level().getServer().isSingleplayerOwner(serverPlayer.nameAndId())) {
+        if (CommandPermissionLevels.LEVEL_GAMEMASTERS.check(serverPlayer.permissions()) || serverPlayer.level().getServer().isSingleplayerOwner(serverPlayer.nameAndId())) {
             if (HordeConfig.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
             }

@@ -27,12 +27,12 @@ public class DemolitionZombieProjectileEntity extends AbstractArrow implements I
     }
 
     protected @NotNull SoundEvent getDefaultHitGroundSoundEvent() {
-        return SoundEvents.SLIME_BLOCK_PLACE;
+        return SoundEvents.SLIME_BLOCK.placeSound().orElseThrow().value();
     }
 
     protected void onHitBlock(@NotNull BlockHitResult pResult) {
         super.onHitBlock(pResult);
-        this.setSoundEvent(SoundEvents.SLIME_BLOCK_PLACE);
+        this.setSoundEvent(SoundEvents.SLIME_BLOCK.placeSound().orElseThrow().value());
     }
 
     @Override

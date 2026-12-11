@@ -1,10 +1,11 @@
 package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -20,21 +21,21 @@ public class HordeMobsCommand {
 
     public HordeMobsCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("horde_mobs")
                 .then(Commands.literal("remove_all")
                 .executes((command) -> {
                     return removeMobs(command.getSource());
         }))));
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("horde_mobs")
                 .then(Commands.literal("print_config")
                 .executes((command) -> {
                     return printConfig(command.getSource());
         }))));
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("horde_mobs")
                 .then(Commands.literal("block_breaking")
                 .then(Commands.literal("enable")
@@ -42,7 +43,7 @@ public class HordeMobsCommand {
                     return blockBreaking(command.getSource(), true, 0);
         })))));
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("horde_mobs")
                 .then(Commands.literal("block_breaking")
                 .then(Commands.literal("disable")
@@ -50,13 +51,13 @@ public class HordeMobsCommand {
                     return blockBreaking(command.getSource(), false, 0);
         })))));
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("horde_mobs")
                 .then(Commands.literal("block_breaking")
                 .then(Commands.literal("set_tier")
-                .then(Commands.argument("tierValue", IntegerArgumentType.integer(1))
+                .then(Commands.argument("tierValue", IntegerArgument.integer(1))
                 .executes((command) -> {
-                   return blockBreaking(command.getSource(), false, IntegerArgumentType.getInteger(command, "tierValue"));
+                   return blockBreaking(command.getSource(), false, IntegerArgument.getInteger(command, "tierValue"));
         }))))));
     }
 
