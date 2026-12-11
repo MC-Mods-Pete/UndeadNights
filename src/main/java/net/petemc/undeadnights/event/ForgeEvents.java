@@ -1,5 +1,6 @@
 package net.petemc.undeadnights.event;
 
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -19,13 +20,11 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.Result;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.ZombieEvent;
 import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -58,17 +57,8 @@ import java.util.List;
 
 @Mod.EventBusSubscriber(modid = UndeadNights.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class ForgeEvents {
-    @SubscribeEvent
-    public static void denyReinforcementsForHordeZombies(ZombieEvent.SummonAidEvent event) {
-        if ((event.getEntity() instanceof DemolitionZombieEntity) ||
-                (event.getEntity() instanceof HordeZombieEntity) ||
-                (event.getEntity() instanceof EliteZombieEntity)) {
-            //if (MainConfig.getPrintDebugMessages()) {
-            //    UndeadNights.LOGGER.info("Reinforcement denied for {}", event.getEntity().getName().getString());
-            //}
-            event.setResult(Result.DENY);
-        }
-    }
+    // no SummonAidEvent handler: Forge deprecated it in 26.4 for removal, ZombieEntityMixin.hurtServer_disableReinforcements
+    // already stops the reinforcements of the horde, elite and demolition zombies
 
     // returning true cancels the event: the horde mob marked for removal is not added to the level
     @SubscribeEvent
@@ -236,7 +226,7 @@ public class ForgeEvents {
     /** hordeMobsClimbStrength of the current difficulty level, limited to 0.5 to 2.0 (1.0 if not set). */
     public static double climbStrength() {
         Double strength = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getHordeMobsClimbStrength();
-        return strength == null || strength.isNaN() ? 1.0D : Mth.clamp(strength, MIN_CLIMB_STRENGTH, MAX_CLIMB_STRENGTH);
+        return strength == null || strength.isNaN() ? 1.0D : Math.clamp(strength, MIN_CLIMB_STRENGTH, MAX_CLIMB_STRENGTH);
     }
 
     /**
@@ -299,7 +289,7 @@ public class ForgeEvents {
         }
         HordeStatistics.onPlayerLoggedIn(serverPlayer);
         // tell operators (and the singleplayer owner) on every login that a config file is broken
-        if (Commands.LEVEL_GAMEMASTERS.check(serverPlayer.permissions()) || serverPlayer.level().getServer().isSingleplayerOwner(serverPlayer.nameAndId())) {
+        if (CommandPermissionLevels.LEVEL_GAMEMASTERS.check(serverPlayer.permissions()) || serverPlayer.level().getServer().isSingleplayerOwner(serverPlayer.nameAndId())) {
             if (HordeConfig.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
             }

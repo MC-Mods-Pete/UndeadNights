@@ -1,7 +1,6 @@
 package net.petemc.undeadnights;
 
 import com.mojang.logging.LogUtils;
-import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.CreativeModeTab;
@@ -13,13 +12,11 @@ import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.DeferredRegister;
-import net.petemc.undeadnights.client.render.DemolitionZombieRenderer;
-import net.petemc.undeadnights.client.render.EliteZombieRenderer;
-import net.petemc.undeadnights.client.render.HordeZombieRenderer;
+import net.petemc.undeadnights.client.ModEntityRenderers;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
 import net.petemc.undeadnights.command.HordeMobsCommand;
@@ -59,7 +56,6 @@ public class UndeadNights {
 
 		// Register the commonSetup method for loading the mod
 		FMLCommonSetupEvent.getBus(modBusGroup).addListener(this::commonSetup);
-		FMLClientSetupEvent.getBus(modBusGroup).addListener(ClientModEvents::onClientSetup);
 
 		ServerAboutToStartEvent.BUS.addListener(this::onServerAboutToStart);
 		ServerStartingEvent.BUS.addListener(this::onServerStarting);
@@ -77,6 +73,9 @@ public class UndeadNights {
 		ModPotions.register(modBusGroup);
 		ModCreativeModeTabs.register(modBusGroup);
 		ModStats.register(modBusGroup);
+		if (FMLEnvironment.dist == Dist.CLIENT) {
+			ModEntityRenderers.register(modBusGroup);
+		}
 
 		context.registerConfig(ModConfig.Type.SERVER, MainConfig.SPEC_SERVER);
 		HordeConfig.loadConfig();
@@ -215,16 +214,5 @@ public class UndeadNights {
 		//UndeadSpawner.prevNormalizedTimeOfDay = event.getServer().overworld().getDayTime() - 1;
 		HordeMobsCommand.hordeZombiesCanBreakBlocks = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isBlockBreaking();
 		HordeMobsCommand.hordeZombiesBlockBreakingTier = UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().getBlockBreakingTier();
-	}
-
-	// You can use EventBusSubscriber to automatically register all static methods in the class annotated with @SubscribeEvent
-	@Mod.EventBusSubscriber(modid = MOD_ID, value = Dist.CLIENT)
-	public static class ClientModEvents {
-		@SubscribeEvent
-		public static void onClientSetup(FMLClientSetupEvent event) {
-			EntityRenderers.register(ModEntities.HORDE_ZOMBIE.get(), HordeZombieRenderer::new);
-			EntityRenderers.register(ModEntities.DEMOLITION_ZOMBIE.get(), DemolitionZombieRenderer::new);
-			EntityRenderers.register(ModEntities.ELITE_ZOMBIE.get(), EliteZombieRenderer::new);
-		}
 	}
 }

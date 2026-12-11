@@ -134,7 +134,7 @@ dependencies {
     // in your development environment, helping you catch issues early.
     // This relies on more obscure Java compiler APIs that may surface bugs. Update your JDK, report bugs to the OpenJDK
     // project and/or comment out this line if you encounter issues.
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.1'
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
 
     // Apply Mixin AP
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'

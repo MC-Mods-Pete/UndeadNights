@@ -440,8 +440,8 @@ public class UndeadNightsMixinTests {
 
     /**
      * The zombies of the mod never call reinforcements (vanilla zombies do on hard difficulty), but still take the
-     * damage of the hit. The test sets the reinforcement chance to 1 (the mod zombies have 0); then the denied
-     * SummonAidEvent (ForgeEvents) stops it, the ZombieEntityMixin only if the event is not denied.
+     * damage of the hit. The test sets the reinforcement chance to 1 (the mod zombies have 0); then the ZombieEntityMixin
+     * stops it (since 26.4 there is no SummonAidEvent handler, Forge deprecated the event for removal).
      */
     @UndeadNightsGameTest(batch = SYNC)
     public static void modZombiesCallNoReinforcements(GameTestHelper helper) {
@@ -453,8 +453,14 @@ public class UndeadNightsMixinTests {
         boolean spawningMobs = level.getGameRules().get(GameRules.SPAWN_MOBS);
         long dayTime = level.getOverworldClockTime();
         runTest(helper, players, entities, () -> {
-            try (TestEnv env = new TestEnv(level.getServer())) {
+            // a reinforcement has the type of the zombie that calls it: the spawn rules of the mod zombies have to allow
+            // the spawn, otherwise they stop the reinforcement before the ZombieEntityMixin is needed
+            try (TestEnv env = new TestEnv(level.getServer());
+                 AutoCloseable horde = TestConfig.override("hordeZombiesSpawnNaturally", true);
+                 AutoCloseable elite = TestConfig.override("eliteZombiesSpawnNaturally", true);
+                 AutoCloseable demolition = TestConfig.override("demolitionZombiesSpawnNaturally", true)) {
                 env.freshState();
+                UndeadNights.serverState.setIsNaturalSpawningOk(true);
                 level.getServer().setDifficulty(Difficulty.HARD, true);
                 // since 26.1 Level.isSpawningMonsters needs both spawn_mobs and spawn_monsters
                 level.getGameRules().set(GameRules.SPAWN_MOBS, true, level.getServer());

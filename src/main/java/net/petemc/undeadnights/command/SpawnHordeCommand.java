@@ -3,6 +3,7 @@ package net.petemc.undeadnights.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -41,13 +42,13 @@ public class SpawnHordeCommand {
 
     public SpawnHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("spawn_horde")
                 .executes((command) -> {
                     return spawnHorde(command.getSource());
                 })));
         dispatcher.register(Commands.literal("undeadnights")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("spawn_horde")
                 .then(Commands.argument("targets", EntityArgument.entities()).executes((command) -> {
                     return spawnHorde(command.getSource(), EntityArgument.getEntities(command, "targets"));
