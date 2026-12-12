@@ -36,6 +36,7 @@ import net.petemc.undeadnights.item.ModCreativeModeTabs;
 import net.petemc.undeadnights.item.ModItems;
 import net.petemc.undeadnights.potion.ModPotions;
 import net.petemc.undeadnights.sound.UndeadNightsSounds;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 import org.slf4j.Logger;
@@ -111,6 +112,7 @@ public class UndeadNights {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(event.getServer());
+		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(event.getServer());
 
 		// a broken difficulty config file is left untouched, so the user can fix it
