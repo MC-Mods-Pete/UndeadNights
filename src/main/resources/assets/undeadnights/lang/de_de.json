@@ -203,6 +203,8 @@
   "undeadnights.configuration.dynamicScalingCountsWorldDays.tooltip": "Nur wenn die dynamische Skalierung in der Difficulty-Config aktiv ist. Wenn aktiviert, zählt jeder Tag der Welt, auch Tage ohne Spieler und mit dem time-Befehl übersprungene Tage. Wenn deaktiviert, zählen nur Tage, an denen ein lebender Spieler in der Oberwelt war | Standard: aktiviert",
   "undeadnights.configuration.preventDespawnWhenInsideMaxTrackingRange": "Kein Despawn innerhalb der Tracking-Reichweite",
   "undeadnights.configuration.preventDespawnWhenInsideMaxTrackingRange.tooltip": "Wenn aktiviert, despawnen Horden-Mobs nicht, solange sie einem Spieler näher sind als ihre maximale Tracking-Reichweite | Standard: deaktiviert",
+  "undeadnights.configuration.hordeRetargetDelaySeconds": "Wartezeit, bis Horden-Mobs einen anderen Spieler angreifen",
+  "undeadnights.configuration.hordeRetargetDelaySeconds.tooltip": "Sekunden, nach denen Horden-Mobs, deren Spieler ausgeloggt, gestorben oder in einer anderen Dimension ist, stattdessen den nächsten anderen Spieler im Umkreis von 128 Blöcken angreifen, 0 = nie | Standard: 60",
   "undeadnights.configuration.securityCraftCompatibility": "SecurityCraft-Kompatibilität",
   "undeadnights.configuration.securityCraftCompatibility.tooltip": "Wenn aktiviert, können Horden-Zombies verstärkte Blöcke der Mod SecurityCraft nicht abbauen | Standard: deaktiviert",
   "undeadnights.configuration.hordeMobsIgnoreMobGriefing": "Horden-Mobs ignorieren mobGriefing",

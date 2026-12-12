@@ -203,6 +203,8 @@
   "undeadnights.configuration.dynamicScalingCountsWorldDays.tooltip": "Only used if dynamic scaling is enabled in the difficulty config. If enabled, every day of the world counts, also days without players and days skipped with the time command. If disabled, only days on which a living player was in the Overworld count | default: enabled",
   "undeadnights.configuration.preventDespawnWhenInsideMaxTrackingRange": "No despawning inside the tracking range",
   "undeadnights.configuration.preventDespawnWhenInsideMaxTrackingRange.tooltip": "If enabled, horde mobs don't despawn while they are closer to a player than their maximum tracking range | default: disabled",
+  "undeadnights.configuration.hordeRetargetDelaySeconds": "Delay before horde mobs attack another player",
+  "undeadnights.configuration.hordeRetargetDelaySeconds.tooltip": "Seconds after which horde mobs whose player logged out, died or left the dimension attack the nearest other player within 128 blocks instead, 0 = never | default: 60",
   "undeadnights.configuration.securityCraftCompatibility": "SecurityCraft compatibility",
   "undeadnights.configuration.securityCraftCompatibility.tooltip": "If enabled, horde zombies can't break reinforced blocks of the SecurityCraft mod | default: disabled",
   "undeadnights.configuration.hordeMobsIgnoreMobGriefing": "Horde mobs ignore mobGriefing",
