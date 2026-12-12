@@ -202,6 +202,39 @@ public class UndeadNightsMixinTests {
         });
     }
 
+    /** The sleeping bag of Comforts follows the same rule (Comforts asks EntitySleepEvents.ALLOW_SLEEPING like a bed). */
+    @GameTest(environment = "undeadnights:" + SYNC, structure = "undeadnights:platform", maxTicks = 100)
+    public void noSleepingInAComfortsSleepingBagOnAHordeNight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ServerPlayer> players = new ArrayList<>();
+        runTest(helper, players, new ArrayList<>(), () -> {
+            Block sleepingBag = BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("comforts", "sleeping_bag_white"));
+            check(sleepingBag != null && sleepingBag != Blocks.AIR, "test setup: Comforts sleeping bag not registered");
+            Method trySleep = Class.forName("com.illusivesoulworks.comforts.common.block.BaseComfortsBlock")
+                    .getMethod("trySleep", ServerPlayer.class, BlockPos.class, boolean.class);
+            try (TestEnv env = new TestEnv(level.getServer())) {
+                StateSaverAndLoader state = env.freshState();
+                BlockPos bag = bed(helper, sleepingBag);
+                try {
+                    ServerPlayer player = player(helper, players, 14.5, 12.5);
+                    night(level);
+                    for (boolean hordeNight : new boolean[]{true, false}) {
+                        state.setHordeNight(hordeNight);
+                        @SuppressWarnings("unchecked")
+                        Either<Player.BedSleepingProblem, Unit> result = (Either<Player.BedSleepingProblem, Unit>) trySleep.invoke(null, player, bag, true);
+                        if (hordeNight) {
+                            check(result.left().orElse(null) == Player.BedSleepingProblem.NOT_SAFE, "horde night: " + problem(result));
+                        } else {
+                            check(result.right().isPresent(), "normal night: " + problem(result));
+                        }
+                    }
+                } finally {
+                    removeBed(helper);
+                }
+            }
+        });
+    }
+
     // ================================================================ Lure Horde effect from kills
 
     private static JsonObject lureSettings(boolean enabled, boolean nonHordeZombies, double chance) {

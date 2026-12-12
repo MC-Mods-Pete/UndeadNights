@@ -35,6 +35,12 @@ repositories {
 			includeGroup "curse.maven"
 		}
 	}
+	maven {
+		url "https://api.modrinth.com/maven"
+		content {
+			includeGroup "maven.modrinth"
+		}
+	}
 }
 
 // GameTests live in their own source set (own mod "undeadnights-gametest"), so they are not part of the released jar.
@@ -88,6 +94,9 @@ dependencies {
 		exclude(group: "net.fabricmc.fabric-api")
 	}
 	include "me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}"
+
+	// only for the GameTests: Comforts for the test of sleeping in a sleeping bag on a horde night
+	gametestRuntimeOnly "maven.modrinth:comforts:${project.comforts_version}"
 }
 
 processResources {
