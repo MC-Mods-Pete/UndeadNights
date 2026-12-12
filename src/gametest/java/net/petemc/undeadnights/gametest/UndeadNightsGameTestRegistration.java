@@ -71,6 +71,7 @@ public final class UndeadNightsGameTestRegistration {
             UndeadNightsHordeNightTests.class,
             UndeadNightsLightTests.class,
             UndeadNightsLureTests.class,
+            UndeadNightsHordeTargetTests.class,
             UndeadNightsMixinTests.class,
             UndeadNightsServerConfigTests.class,
             UndeadNightsStatisticsTests.class);
