@@ -213,6 +213,40 @@ public class UndeadNightsDataTests {
         helper.succeed();
     }
 
+    /**
+     * Splash and lingering lure potions. Since 26.3 every combination of container, potion and reagent is a brewing
+     * recipe of its own (no general rule for gunpowder and dragon breath): lure potion + gunpowder = splash potion,
+     * splash potion + dragon breath = lingering potion, and the two lure recipes also work with splash and lingering
+     * potions.
+     */
+    @UndeadNightsGameTest(batch = DATA)
+    public static void splashAndLingeringLurePotionsCanBeBrewed(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ItemStack flesh = new ItemStack(ModItems.SLIMY_ROTTEN_FLESH.get());
+        ItemStack redstone = new ItemStack(Items.REDSTONE);
+        ItemStack gunpowder = new ItemStack(Items.GUNPOWDER);
+        ItemStack dragonBreath = new ItemStack(Items.DRAGON_BREATH);
+        Holder<Potion> lure = ModPotions.LURE_HORDE_POTION;
+        Holder<Potion> strongLure = ModPotions.STRONG_LURE_HORDE_POTION;
+        for (Holder<Potion> lurePotion : List.of(lure, strongLure)) {
+            String name = lurePotion == lure ? "lure horde potion" : "strong lure horde potion";
+            ItemStack splash = brew(level, potion(Items.POTION, lurePotion), gunpowder);
+            check(splash.is(Items.SPLASH_POTION) && samePotion(potionOf(splash), lurePotion), name + " + gunpowder gives " + splash + " " + potionOf(splash));
+            ItemStack lingering = brew(level, splash, dragonBreath);
+            check(lingering.is(Items.LINGERING_POTION) && samePotion(potionOf(lingering), lurePotion),
+                    "splash " + name + " + dragon breath gives " + lingering + " " + potionOf(lingering));
+        }
+        for (net.minecraft.world.item.Item container : List.of(Items.SPLASH_POTION, Items.LINGERING_POTION)) {
+            ItemStack first = brew(level, potion(container, Potions.AWKWARD), flesh);
+            check(first.is(container) && samePotion(potionOf(first), lure), "awkward " + container + " + slimy rotten flesh gives " + first + " " + potionOf(first));
+            ItemStack second = brew(level, first, redstone);
+            check(second.is(container) && samePotion(potionOf(second), strongLure),
+                    "lure horde " + container + " + redstone dust gives " + second + " " + potionOf(second));
+            check(brew(level, potion(container, Potions.WATER), flesh).isEmpty(), "water " + container + " + slimy rotten flesh gives a potion");
+        }
+        helper.succeed();
+    }
+
     /** Same potion: the recipes give registry references, the mod keeps its own holders. */
     private static boolean samePotion(Holder<Potion> a, Holder<Potion> b) {
         return a != null && b != null && a.value() == b.value();
