@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.event.GameEvents;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
@@ -72,6 +73,8 @@ public class UndeadNights implements ModInitializer {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(server);
+
+		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(server);
 
 		// a broken difficulty config file is left untouched, so the user can fix it

@@ -21,6 +21,7 @@
 			"net.petemc.undeadnights.gametest.UndeadNightsStatisticsTests",
 			"net.petemc.undeadnights.gametest.UndeadNightsDimensionTests",
 			"net.petemc.undeadnights.gametest.UndeadNightsLureTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsHordeTargetTests",
 			"net.petemc.undeadnights.gametest.UndeadNightsLightTests",
 			"net.petemc.undeadnights.gametest.UndeadNightsBaseProtectionTests"
 		]
