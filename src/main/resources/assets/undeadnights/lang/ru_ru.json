@@ -36,6 +36,10 @@
   "message.undeadnights.command_spawn_horde": "Попытка создать орды для данных игроков.",
   "message.undeadnights.command_spawn_horde_wrong_dimension": "%s находится в измерении без орд (параметр hordeDimensions).",
   "message.undeadnights.command_spawn_horde_no_player": "Ни один игрок не находится в измерении с ордами (параметр hordeDimensions).",
+  "message.undeadnights.command_spawn_horde_failed": "Не удалось создать орду (например, не найдено место для появления)!",
+  "message.undeadnights.command_spawn_horde_failed_for": "Не удалось создать орду для %s (например, не найдено место для появления)!",
+  "message.undeadnights.command_spawn_horde_mod_disabled": "Орды не будет: Undead Nights отключён (параметр undeadNightsEnabled).",
+  "message.undeadnights.command_spawn_horde_mob_spawning_off": "Орды не будет: игровое правило spawn_monsters выключено. Чтобы всё равно создавать орды, включите параметр ignoreDoMobSpawningGamerule.",
   "message.undeadnights.command_unknown_horde_dimension": "hordeDimensions: на этом сервере нет измерения %s, оно игнорируется.",
   "message.undeadnights.command_remove_horde_mobs": "Удаление всех мобов орды из этого мира.",
 
