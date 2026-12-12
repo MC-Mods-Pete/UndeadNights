@@ -105,6 +105,8 @@
   "text.autoconfig.undeadnights.option.hordeNightsDisableSleeping.@Tooltip": "Wenn aktiviert, können Spieler Horden-Nächte nicht verschlafen | Standard: aktiviert",
   "text.autoconfig.undeadnights.option.preventDespawnWhenInsideMaxTrackingRange": "Verhindere Despawn von Horden-Mobs innerhalb der maximalen Tracking-Reichweite",
   "text.autoconfig.undeadnights.option.preventDespawnWhenInsideMaxTrackingRange.@Tooltip": "Wenn aktiviert, despawnen Horden-Mobs nicht, wenn sich ein Spieler innerhalb der maximalen Tracking-Reichweite befindet | Standard: aktiviert",
+  "text.autoconfig.undeadnights.option.hordeRetargetDelaySeconds": "Wartezeit, bis Horden-Mobs einen anderen Spieler angreifen",
+  "text.autoconfig.undeadnights.option.hordeRetargetDelaySeconds.@Tooltip": "Sekunden, nach denen Horden-Mobs, deren Spieler ausgeloggt, gestorben oder in einer anderen Dimension ist, stattdessen den nächsten anderen Spieler im Umkreis von 128 Blöcken angreifen, 0 = nie | Standard: 60",
   "text.autoconfig.undeadnights.option.hordeZombiesBurnInDaylight": "Horden-Zombies verbrennen bei Tageslicht",
   "text.autoconfig.undeadnights.option.hordeZombiesBurnInDaylight.@Tooltip": "Wenn aktiviert, verbrennen Horden-Zombies (nur die aus diesem Mod) bei Tageslicht | Standard: deaktiviert",
   "text.autoconfig.undeadnights.option.vanillaZombiesBurnInDaylight": "Vanilla-Zombies verbrennen bei Tageslicht",

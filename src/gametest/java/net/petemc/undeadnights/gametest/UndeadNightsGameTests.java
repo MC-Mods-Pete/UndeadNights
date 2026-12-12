@@ -1418,11 +1418,12 @@ public class UndeadNightsGameTests {
                 else if (type == UUID.class) value = UUID.randomUUID();
                 else if (Set.class.isAssignableFrom(type)) value = new HashSet<>(Set.of(UUID.randomUUID(), UUID.randomUUID()));
                 else if (java.util.Map.class.isAssignableFrom(type)) {
-                    // UUID -> set of UUIDs or UUID -> Integer
+                    // UUID -> set of UUIDs, UUID -> Integer or UUID -> UUID
                     java.lang.reflect.Type valueType = ((java.lang.reflect.ParameterizedType) f.getGenericType()).getActualTypeArguments()[1];
                     java.util.Map<UUID, Object> map = new java.util.HashMap<>();
                     for (int i = 0; i < 2; i++) {
                         if (valueType == Integer.class) map.put(UUID.randomUUID(), n * 10 + i);
+                        else if (valueType == UUID.class) map.put(UUID.randomUUID(), UUID.randomUUID());
                         else if (valueType instanceof java.lang.reflect.ParameterizedType p && Set.class.isAssignableFrom((Class<?>) p.getRawType()))
                             map.put(UUID.randomUUID(), new HashSet<>(Set.of(UUID.randomUUID(), UUID.randomUUID())));
                         else throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("field " + f.getName() + " has a map type the test does not know: " + f.getGenericType()), 0);
@@ -1486,6 +1487,8 @@ public class UndeadNightsGameTests {
                 tickAt(level, dayTime);
                 List<UUID> spawned = state.spawnedHordeMobs.stream().filter(u -> !before.contains(u)).toList();
                 check(spawned.size() == 2, when + ": " + spawned.size() + " horde mobs spawned instead of 2");
+                ServerPlayer target = player;
+                check(spawned.stream().allMatch(u -> target.getUUID().equals(state.hordeMobTargetPlayers.get(u))), when + ": horde mobs do not remember their player");
                 check(chatKeys(player).contains(KEY_HORDE_SPAWNED), when + ": no horde message");
                 check(!state.entitiesWithPendingHorde.contains(player.getUUID()), when + ": horde still pending");
                 discardHordeMobs(level, state);
