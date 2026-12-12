@@ -95,8 +95,8 @@ public class DemolitionZombieEntity extends Zombie  {
         }
 
         double healthScaleFactor = 0.0;
-        double damageScaleFactor = 0.0;
         double speedScaleFactor = 0.0;
+        double damageScaleFactor = 0.0;
         double armorScaleFactor = 0.0;
 
         if (UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
@@ -109,7 +109,7 @@ public class DemolitionZombieEntity extends Zombie  {
 
             healthScaleFactor = healthScaleFactor + UndeadNights.serverState.getCurrentHealthScale();
             speedScaleFactor = speedScaleFactor + UndeadNights.serverState.getCurrentSpeedScale();
-            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDayScaleCounter();
+            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDamageScale();
             armorScaleFactor = armorScaleFactor + UndeadNights.serverState.getCurrentArmorScale();
 
             if (healthScaleFactor > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale()) {
@@ -184,6 +184,14 @@ public class DemolitionZombieEntity extends Zombie  {
             this.spawnAtLocation(this.getMainHandItem());
             this.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         }
+    }
+
+    /**
+     * The vanilla equipment of a zombie (iron shovel or sword, random armor) is not used: in 1.18.2 the vanilla
+     * finalizeSpawn still calls this method, finalizeSpawn of this zombie calls its own equipment method below.
+     */
+    @Override
+    protected void populateDefaultEquipmentSlots(@NotNull DifficultyInstance pDifficulty) {
     }
 
     protected void populateDefaultEquipmentSlots(@NotNull Random pRandom, @NotNull DifficultyInstance pDifficulty) {
@@ -269,6 +277,21 @@ public class DemolitionZombieEntity extends Zombie  {
             return true;
         }
         return super.hurt(pSource, pAmount);
+    }
+
+    // numberTnt is saved with the zombie: 0 means one TNT that never runs out, which the TNT stack alone does not tell
+    @Override
+    public void addAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("NumberTnt", this.numberTnt);
+    }
+
+    @Override
+    public void readAdditionalSaveData(@NotNull CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("NumberTnt")) {
+            this.numberTnt = tag.getInt("NumberTnt");
+        }
     }
 
     public void setNumberTnt(int value) {

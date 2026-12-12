@@ -7,13 +7,14 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.network.chat.TextComponent;
 import net.minecraft.world.entity.Entity;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
-import java.util.Objects;
 
 public class HordeMobsCommand {
     public static boolean hordeZombiesCanBreakBlocks = false;
@@ -63,7 +64,7 @@ public class HordeMobsCommand {
 
     private int removeMobs(CommandSourceStack source) throws CommandSyntaxException {
         int count = 0;
-        Objects.requireNonNull(source.getEntity()).sendMessage(Component.nullToEmpty("Removing all horde mobs from this world."), source.getEntity().getUUID());
+        source.sendSuccess(new TranslatableComponent("message.undeadnights.command_remove_horde_mobs"), false);
         for (var hordeMobUUID : UndeadNights.serverState.spawnedHordeMobs.stream().toList()) {
             count++;
             Entity entity = source.getLevel().getEntities().get(hordeMobUUID);
@@ -81,8 +82,7 @@ public class HordeMobsCommand {
 
     private int printConfig(CommandSourceStack source) throws CommandSyntaxException {
         if (HordeConfig.getReadingConfigFailed()) {
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Component.nullToEmpty("Reading the horde mob config failed!\nSpawning 15 default horde zombies instead.").copy().withStyle(ChatFormatting.YELLOW), source.getEntity().getUUID());
+            source.sendSuccess(HordeConfig.getReadingConfigFailedMessage(), false);
             return 0;
         }
         StringBuilder message = new StringBuilder("Variant: " + HordeConfig.getConfigVariant() + "\n");
@@ -111,12 +111,10 @@ public class HordeMobsCommand {
                 }
             }
         }
-        Objects.requireNonNull(source.getEntity())
-                .sendMessage(Component.nullToEmpty(message.toString()), source.getEntity().getUUID());
+        source.sendSuccess(new TextComponent(message.toString()), false);
         if (HordeSpawner.invalidHordeMobEntry) {
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Component.nullToEmpty("A horde mob entry in the horde mob config could not be read!\nA default horde zombie will be spawned instead.\n" +
-                            "Please check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").copy().withStyle(ChatFormatting.RED), source.getEntity().getUUID());
+            source.sendSuccess(new TextComponent("A horde mob entry in the horde mob config could not be read!\nA default horde zombie will be spawned instead.\n" +
+                            "Please check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW), false);
         }
         return 0;
     }
@@ -124,12 +122,10 @@ public class HordeMobsCommand {
     private int blockBreaking(CommandSourceStack source, boolean value, int tier) throws CommandSyntaxException {
         if (tier == 0) {
             hordeZombiesCanBreakBlocks = value;
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Component.nullToEmpty("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")), source.getEntity().getUUID());
+            source.sendSuccess(new TextComponent("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")), false);
         } else {
             hordeZombiesBlockBreakingTier = tier;
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Component.nullToEmpty("Setting block breaking tier " + tier), source.getEntity().getUUID());
+            source.sendSuccess(new TextComponent("Setting block breaking tier " + tier), false);
         }
         return 0;
     }
