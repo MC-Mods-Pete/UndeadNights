@@ -13,6 +13,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.attachment.ModAttachmentTypes;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
@@ -113,6 +114,8 @@ public class UndeadNights {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(server);
+
+		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(server);
 
 		// a broken difficulty config file is left untouched, so the user can fix it
