@@ -18,6 +18,20 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+// GameTests live in their own source set, so they are not part of the released jar.
+// They are only loaded by the gameTestServer run (mcgradle runGameTestServer).
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+}
+
 minecraft {
     // The mappings can be changed at any time and must be in the following format.
     // Channel:   Version:
@@ -94,7 +108,19 @@ minecraft {
         // By default, the server will crash when no gametests are provided.
         // The gametest system is also enabled by default for other run configs under the /test command.
         gameTestServer {
-            property 'forge.enabledGameTestNamespaces', mod_id
+            // no forge.enabledGameTestNamespaces: Forge 1.21 compares it with the batch names (undeadnights_sync etc.
+            // would need the prefix "undeadnights."), only the tests of undeadnights_gametest are registered anyway
+
+            // Forge 1.21 loads a mod from one folder only: the GameTests are a mod of their own
+            // (undeadnights_gametest, see src/gametest/resources/META-INF/mods.toml)
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+                undeadnights_gametest {
+                    source sourceSets.gametest
+                }
+            }
         }
 
         data {
