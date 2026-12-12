@@ -169,12 +169,12 @@ dependencies {
     // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
     // http://www.gradle.org/docs/current/userguide/dependency_management.html
 
-    //implementation "curse.maven:comforts-276951:${comforts_version}"
-
     runtimeOnly "curse.maven:jade-324717:${jade_version}"
 
     // only for the GameTests: SecurityCraft for the test of securityCraftCompatibility (reinforced blocks)
     gametestRuntimeOnly "maven.modrinth:security-craft:${securitycraft_version}"
+    // only for the GameTests: Comforts for the test of sleeping in a sleeping bag on a horde night
+    gametestRuntimeOnly "maven.modrinth:comforts:${comforts_version}"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
