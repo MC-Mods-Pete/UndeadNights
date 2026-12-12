@@ -178,6 +178,7 @@ public class UndeadNightsLureTests {
             tickEffect(player, ModEffects.LURE_HORDE);
             for (Mob mob : hordeMobs) {
                 check(mob.getTarget() == player, "horde " + mob.getType().toShortString() + " not lured, target " + mob.getTarget());
+                check(player.getUUID().equals(state.hordeMobTargetPlayers.get(mob.getUUID())), "horde " + mob.getType().toShortString() + " does not remember the luring player");
             }
             check(notHorde.getTarget() == other, "zombie that is no horde mob lured");
             check(farAway.getTarget() == other, "horde zombie 18 blocks away lured");
