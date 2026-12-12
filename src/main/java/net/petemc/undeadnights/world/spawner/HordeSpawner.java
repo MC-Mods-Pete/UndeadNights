@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.commands.CommandSourceStack;
 
 public class HordeSpawner {
     public static boolean invalidHordeMobEntry = false;
@@ -233,6 +234,7 @@ public class HordeSpawner {
                     ServerPlayer serverPlayer = HordeDimensions.playerInHordeDimension(level.getServer(), playerUUID);
                     if (serverPlayer != null) {
                         boolean spawnTriggeredByCommand = SpawnHordeCommand.isPendingCommandHorde(playerUUID);
+                        CommandSourceStack commandSource = SpawnHordeCommand.commandSourceOf(playerUUID);
                         if (MainConfig.getPrintDebugMessages()) {
                             UndeadNights.LOGGER.info("Processing pending horde spawn for player {}.", serverPlayer.getName().getString());
                         }
@@ -264,7 +266,7 @@ public class HordeSpawner {
                             if (result == SpawnHordeResult.FAILED) {
                                 UndeadNights.LOGGER.info("Spawning horde for player {} failed.", serverPlayer.getName().getString());
                                 if (spawnTriggeredByCommand) {
-                                    serverPlayer.sendMessage(new TranslatableComponent("message.undeadnights.command_spawn_horde_failed"), Util.NIL_UUID);
+                                    SpawnHordeCommand.sendHordeFailed(serverPlayer, commandSource);
                                 }
                             }
                         }
