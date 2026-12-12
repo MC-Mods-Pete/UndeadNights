@@ -346,8 +346,32 @@ public class UndeadNightsGameTests {
         @Override public boolean shouldInformAdmins() { return false; }
     }
 
-    /** Runs a command like the server console does (no entity, permission level 4) and returns its output. */
+    /**
+     * Runs a command like the server console does (no entity, permission level 4) and returns its output (messages sent
+     * to the source later, e.g. about a failed command horde, are added to the list). commonSetup turns spawn_monsters
+     * off, so that the level tick does not run the horde logic; spawn_horde requests no horde then, so it runs with
+     * spawn_monsters on (the level does not tick during the command). runAsConsoleAsIs keeps the gamerule.
+     */
     static List<Component> runAsConsole(ServerLevel level, String command) {
+        return command.startsWith("undeadnights spawn_horde")
+                ? withDoMobSpawning(level, () -> runAsConsoleAsIs(level, command))
+                : runAsConsoleAsIs(level, command);
+    }
+
+    /** Runs the action with the gamerule spawn_monsters on and restores the gamerule afterwards. */
+    static <T> T withDoMobSpawning(ServerLevel level, java.util.function.Supplier<T> action) {
+        GameRules rules = level.getServer().overworld().getGameRules();
+        boolean before = rules.get(GameRules.SPAWN_MONSTERS);
+        rules.set(GameRules.SPAWN_MONSTERS, true, level.getServer());
+        try {
+            return action.get();
+        } finally {
+            rules.set(GameRules.SPAWN_MONSTERS, before, level.getServer());
+        }
+    }
+
+    /** Runs a command like the server console does, with the gamerules as they are. */
+    static List<Component> runAsConsoleAsIs(ServerLevel level, String command) {
         CapturingSource output = new CapturingSource();
         CommandSourceStack source = new CommandSourceStack(output, Vec3.ZERO, Vec2.ZERO, level, net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER, Component.literal("Server"),
                 level.getServer());
@@ -1482,6 +1506,111 @@ public class UndeadNightsGameTests {
         } finally {
             setDayTime(level, time);
             if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            if (player != null) removePlayer(player);
+        }
+        helper.succeed();
+    }
+
+    private static final String KEY_COMMAND_MOD_DISABLED = "message.undeadnights.command_spawn_horde_mod_disabled";
+    private static final String KEY_COMMAND_MOB_SPAWNING_OFF = "message.undeadnights.command_spawn_horde_mob_spawning_off";
+    private static final String KEY_COMMAND_HORDE_FAILED = "message.undeadnights.command_spawn_horde_failed";
+    private static final String KEY_COMMAND_HORDE_FAILED_FOR = "message.undeadnights.command_spawn_horde_failed_for";
+
+    /**
+     * spawn_horde says why no horde comes and requests none (otherwise the horde would stay pending and come at any
+     * later time): with the mod disabled and with spawn_monsters off, unless ignoreDoMobSpawningGamerule is on.
+     */
+    @UndeadNightsGameTest(batch = SYNC)
+    public static void spawnHordeCommandSaysWhyNoHordeComes(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = null;
+        try (TestEnv env = new TestEnv(level.getServer())) {
+            StateSaverAndLoader state = env.freshState();
+            player = testPlayer(helper, CENTRE, CENTRE);
+            String[] commands = {"undeadnights spawn_horde", "undeadnights spawn_horde " + player.getGameProfile().name()};
+            try (AutoCloseable disabled = TestConfig.override("undeadNightsEnabled", false)) {
+                for (String command : commands) {
+                    List<Component> output = runAsConsole(level, command);
+                    check(hasKey(output, KEY_COMMAND_MOD_DISABLED) && output.size() == 1, "'" + command + "' with the mod disabled: " + text(output));
+                    check(state.entitiesWithPendingHorde.isEmpty(), "'" + command + "' requested a horde with the mod disabled");
+                }
+            }
+            // spawn_monsters and ignoreDoMobSpawningGamerule are off in the tests (commonSetup)
+            check(!level.getServer().overworld().getGameRules().get(GameRules.SPAWN_MONSTERS), "test setup: spawn_monsters is on");
+            for (String command : commands) {
+                List<Component> output = runAsConsoleAsIs(level, command);
+                check(hasKey(output, KEY_COMMAND_MOB_SPAWNING_OFF) && output.size() == 1, "'" + command + "' with spawn_monsters off: " + text(output));
+                check(state.entitiesWithPendingHorde.isEmpty(), "'" + command + "' requested a horde with spawn_monsters off");
+            }
+            try (AutoCloseable ignore = TestConfig.override("ignoreDoMobSpawningGamerule", true)) {
+                for (String command : commands) {
+                    List<Component> output = runAsConsoleAsIs(level, command);
+                    check(!hasKey(output, KEY_COMMAND_MOB_SPAWNING_OFF) && state.entitiesWithPendingHorde.contains(player.getUUID()),
+                            "'" + command + "' with spawn_monsters off and ignoreDoMobSpawningGamerule: " + text(output));
+                    state.entitiesWithPendingHorde.clear();
+                }
+            }
+        } catch (GameTestAssertException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            net.petemc.undeadnights.command.SpawnHordeCommand.clearAllPendingCommandHordes();
+            if (player != null) removePlayer(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A horde requested by command that can not spawn (no spawn location: deep water, spawning in water is not allowed):
+     * the player is told, and the console that gave the command too, with the name of the player. A player who
+     * requested his own horde gets the message only once.
+     */
+    @UndeadNightsGameTest(batch = SYNC)
+    public static void failedCommandHordeIsReportedToTheSourceOfTheCommand(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = null;
+        List<BlockPos> pad = new ArrayList<>();
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}));
+             AutoCloseable noWater = TestConfig.override("hordeWavesCanSpawnInWater", false)) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            player = testPlayer(helper, 5.5, 5.5);
+            ServerPlayer target = player;
+            String name = player.getGameProfile().name();
+            chatKeys(player); // drop the login messages
+            pad.addAll(buildPad(level, player, true));
+            state.setPrevNormalizedTimeOfDay(level.getOverworldClockTime() % 24000L); // the time of day does not change
+            // by the console
+            List<Component> output = runAsConsole(level, "undeadnights spawn_horde " + name);
+            check(state.entitiesWithPendingHorde.contains(player.getUUID()), "test setup: no horde requested: " + text(output));
+            UndeadNights.hordeSpawner.tick(level, true);
+            check(!state.entitiesWithPendingHorde.contains(player.getUUID()), "the horde is still pending");
+            check(state.spawnedHordeMobs.isEmpty(), "test setup: the horde spawned");
+            check(chatKeys(player).contains(KEY_COMMAND_HORDE_FAILED), "the player was not told that the horde failed");
+            Component failed = output.stream().filter(m -> KEY_COMMAND_HORDE_FAILED_FOR.equals(translationKey(m))).findFirst().orElse(null);
+            check(failed != null && java.util.Arrays.stream(translationArgs(failed)).anyMatch(a -> (a instanceof Component c ? c.getString() : String.valueOf(a)).contains(name)),
+                    "the console was not told that the horde for " + name + " failed: " + text(output));
+            // by the player himself
+            withDoMobSpawning(level, () -> {
+                level.getServer().getCommands().performPrefixedCommand(target.createCommandSourceStack().withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER), "undeadnights spawn_horde " + name);
+                return null;
+            });
+            check(state.entitiesWithPendingHorde.contains(player.getUUID()), "test setup: no horde requested by the player");
+            UndeadNights.hordeSpawner.tick(level, true);
+            List<String> keys = chatKeys(player);
+            check(keys.stream().filter(KEY_COMMAND_HORDE_FAILED::equals).count() == 1 && !keys.contains(KEY_COMMAND_HORDE_FAILED_FOR),
+                    "the player who requested his own horde got: " + keys);
+        } catch (GameTestAssertException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            for (BlockPos pos : pad) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
             if (player != null) removePlayer(player);
         }
         helper.succeed();
