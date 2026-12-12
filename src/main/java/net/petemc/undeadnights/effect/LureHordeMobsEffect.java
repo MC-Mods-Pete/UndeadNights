@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.config.MainConfig;
@@ -111,7 +112,7 @@ public class LureHordeMobsEffect extends MobEffect {
             if (targetedCount >= maxMobs) {
                 break;
             }
-            mob.setTarget(serverPlayer);
+            HordeTargets.setTargetPlayer(mob, serverPlayer);
             targetedCount++;
         }
         if (MainConfig.getPrintDebugMessages() && (targetedCount > 0)) {

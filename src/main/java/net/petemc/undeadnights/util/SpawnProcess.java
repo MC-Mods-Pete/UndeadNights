@@ -580,7 +580,7 @@ public class SpawnProcess {
         try {
             if (entity instanceof Mob mob) {
                 mob.finalizeSpawn(level, localDifficulty, MobSpawnType.EVENT, null, null);
-                mob.setTarget(player);
+                HordeTargets.setTargetPlayer(mob, player);
 
                 // vanilla zombies (and other zombies) of a horde get their float and block breaking goals in
                 // ForgeEvents.onEntityJoinWorld, also after a restart
@@ -686,7 +686,7 @@ public class SpawnProcess {
             HordeZombieEntity hZombie = new HordeZombieEntity(ModEntities.HORDE_ZOMBIE.get(), level);
             hZombie.setPos(pos.getX(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()), pos.getZ());
             hZombie.finalizeSpawn(level, localDifficulty, MobSpawnType.EVENT, null, null);
-            hZombie.setTarget(player);
+            HordeTargets.setTargetPlayer(hZombie, player);
             UndeadNights.serverState.spawnedHordeMobs.add(hZombie.getUUID());
             level.addFreshEntity(hZombie);
         }
