@@ -1386,6 +1386,45 @@ public class UndeadNightsGameTests {
     }
 
     /**
+     * spawn_horde works at any time of day, also outside of a horde night and during the grace period, and again for a
+     * player who already got a horde. It only fails if no spawn position is found.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void spawnHordeCommandWorksAtAnyTimeOfDay(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        long time = level.getDayTime();
+        ServerPlayer player = null;
+        StateSaverAndLoader[] stateRef = new StateSaverAndLoader[1];
+        try (TestEnv env = new TestEnv(level.getServer()).hordes(hordesConfig(1, new String[]{"minecraft:husk", "2", "2"}))) {
+            StateSaverAndLoader state = env.freshState();
+            stateRef[0] = state;
+            state.setGracePeriod(3);
+            player = testPlayer(helper, CENTRE, CENTRE);
+            chatKeys(player); // drop the login messages
+            for (long dayTime : new long[]{1000, 6000, 18000, 6000}) {
+                String when = "time " + dayTime;
+                check(!state.getHordeNight() && state.isGracePeriodActive(), when + ": test setup: horde night or no grace period");
+                List<Component> output = runAsConsole(level, "undeadnights spawn_horde " + player.getGameProfile().getName());
+                check(!hasKey(output, "command.failed"), when + ": spawn_horde failed: " + text(output));
+                check(state.entitiesWithPendingHorde.contains(player.getUUID()), when + ": spawn_horde requested no horde: " + text(output));
+                Set<UUID> before = new HashSet<>(state.spawnedHordeMobs);
+                state.setPrevNormalizedTimeOfDay(dayTime - 1);
+                tickAt(level, dayTime);
+                List<UUID> spawned = state.spawnedHordeMobs.stream().filter(u -> !before.contains(u)).toList();
+                check(spawned.size() == 2, when + ": " + spawned.size() + " horde mobs spawned instead of 2");
+                check(chatKeys(player).contains(KEY_HORDE_SPAWNED), when + ": no horde message");
+                check(!state.entitiesWithPendingHorde.contains(player.getUUID()), when + ": horde still pending");
+                discardHordeMobs(level, state);
+            }
+        } finally {
+            level.setDayTime(time);
+            if (stateRef[0] != null) discardHordeMobs(level, stateRef[0]);
+            if (player != null) removePlayer(player);
+        }
+        helper.succeed();
+    }
+
+    /**
      * A horde requested by command while the time of day does not change (doDaylightCycle false): the pending horde and
      * the spawned horde mobs must be in the next save, also when nothing else in the state changed since the last save.
      */
