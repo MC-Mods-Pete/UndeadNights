@@ -4,51 +4,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
+import net.petemc.undeadnights.config.MainConfig;
+import net.petemc.undeadnights.util.HordeDimensions;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ForkJoinPool;
 
 public class StrongLureHordeMobsEffect extends MobEffect {
-    private static final HashMap<UUID, CompletableFuture<Boolean>> cachedNearbyHordeMobsPerPlayer = new HashMap<>();
-
-    // Asynchronous method to find nearby horde mobs and set player as target
-    public static CompletableFuture<Boolean> asynchronousSetPlayerAsTargetForNearbyHordeMobs(ServerLevel level, ServerPlayer player) {
-        return CompletableFuture.supplyAsync(() -> setPlayerAsTargetForNearbyHordeMobs(
-                level,
-                player
-        ), ForkJoinPool.commonPool());
-    }
-
-    // Method to find nearby horde mobs and set player as target
-    private static Boolean setPlayerAsTargetForNearbyHordeMobs(ServerLevel level, ServerPlayer pPlayer) {
-        final Vec3 entityPosition = pPlayer.position();
-        final AABB entitySearchArea = new AABB(entityPosition, entityPosition).inflate(15d);
-
-        List<Entity> sortedEntityList = level.getEntitiesOfClass(Entity.class, entitySearchArea, entityUUIDCheck ->
-                        UndeadNights.serverState.spawnedHordeMobs.contains(entityUUIDCheck.getUUID()))
-                .stream().sorted(Comparator.comparingDouble(entityDistSort -> entityDistSort.distanceToSqr(entityPosition))).toList();
-
-        for (Entity hordeMobIterator : sortedEntityList) {
-            if (hordeMobIterator instanceof Mob mob) {
-                mob.setTarget(pPlayer);
-            }
-        }
-        return true;
-    }
+    private static final double LURE_SEARCH_AREA = 18D;
+    private static final int MAX_TARGETED_MOBS_PER_SEARCH = 20;
 
     public StrongLureHordeMobsEffect(MobEffectCategory statusEffectCategory, int color) {
         super(statusEffectCategory, color);
@@ -56,65 +23,46 @@ public class StrongLureHordeMobsEffect extends MobEffect {
 
     @Override
     public boolean applyEffectTick(@NotNull LivingEntity pLivingEntity, int pAmplifier) {
+        // not gated by enableLureHordeEffect, that option only controls the lure effect caused by killing horde mobs
         if (!pLivingEntity.level().isClientSide()) {
-            boolean removeEffect = false;
-            if (pLivingEntity instanceof Player player) {
-                if (player.hasEffect(ModEffects.LURE_HORDE.getHolder().get())) {
-                    player.removeEffect(ModEffects.LURE_HORDE.getHolder().get());
-                    removeEffect = true;
-                }
+            if (!(pLivingEntity instanceof ServerPlayer serverPlayer)) {
+                return false;
             }
 
-            double chance = 0.08D;
-            if (pLivingEntity instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
-                if (removeEffect) {
-                    hordeLurePlayer.undeadnights_setHordeLureEffect(false);
-                }
+            boolean debugMessages = MainConfig.getPrintDebugMessages();
+
+            // the first tick of the effect may request a horde and lures at once
+            boolean firstTick = false;
+            if (serverPlayer instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
                 if (!hordeLurePlayer.undeadnights_hasHordeLureEffect()) {
-                    chance = 20.0D;
+                    firstTick = true;
                 }
                 hordeLurePlayer.undeadnights_setHordeLureEffect(true);
             }
-            if (pLivingEntity instanceof Player pPlayer) {
-                LevelAccessor world = pPlayer.level();
-                if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isStrongLureHordeEffectSpawnsHorde()) {
-                    if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(pPlayer.getUUID())) {
-                        UndeadNights.serverState.entitiesWithPendingHorde.add(pPlayer.getUUID());
+
+            ServerLevel serverLevel = serverPlayer.serverLevel();
+            UUID uuid = serverPlayer.getUUID();
+
+            // the Strong Lure Horde effect always spawns a horde (no chance roll and no cooldown, it only comes from
+            // potions) when its own option is enabled, but not while the grace period is active and not in dimensions
+            // without hordes; its horde starts the cooldown for the Lure Horde effect from kills
+            if (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isStrongLureHordeEffectSpawnsHorde()
+                    && !UndeadNights.serverState.isGracePeriodActive() && HordeDimensions.isHordeDimension(serverLevel)) {
+                if (!UndeadNights.serverState.entitiesWithReceivedHorde.contains(uuid)
+                        && firstTick) {
+                    UndeadNights.serverState.entitiesWithPendingHorde.add(uuid);
+                    LureHordeMobsEffect.startLureHordeCooldown(serverPlayer);
+                    if (debugMessages) {
+                        UndeadNights.LOGGER.info("Strong Lure Horde effect requested a horde for player " + uuid + ".");
                     }
                 }
+            }
 
-                double randomValue = Math.random();
-                if (randomValue < (chance / 10)) {
-                    if (!cachedNearbyHordeMobsPerPlayer.containsKey(pPlayer.getUUID())) {
-                        CompletableFuture<Boolean> future = asynchronousSetPlayerAsTargetForNearbyHordeMobs((ServerLevel) world, (ServerPlayer) pPlayer);
-                        cachedNearbyHordeMobsPerPlayer.put(pPlayer.getUUID(), future);
-                    } else {
-                        CompletableFuture<Boolean> existingFuture = cachedNearbyHordeMobsPerPlayer.get(pPlayer.getUUID());
-                        if (existingFuture.isDone()) {
-                            cachedNearbyHordeMobsPerPlayer.remove(pPlayer.getUUID());
-                        }
-                    }
-                }
-
-                /*
-                final Vec3 entityPosition = pPlayer.position();
-                final AABB entitySearchArea = new AABB(entityPosition, entityPosition).inflate(15d);
-
-                double randomValue = Math.random();
-                if (randomValue < (chance / 20)) {
-                    List<Entity> sortedEntityList = world.getEntitiesOfClass(Entity.class, entitySearchArea, entityUUIDCheck ->
-                            UndeadNights.serverState.spawnedHordeMobs.contains(entityUUIDCheck.getUUID()))
-                            .stream().sorted(Comparator.comparingDouble(entityDistSort -> entityDistSort.distanceToSqr(entityPosition))).toList();
-
-                    for (Entity hordeMobIterator : sortedEntityList) {
-                        if (hordeMobIterator instanceof Mob mob) {
-                            mob.setTarget(pPlayer);
-                        }
-                    }
-                }
-                */
+            if (firstTick || LureHordeMobsEffect.isLureSearchTick(serverPlayer)) {
+                LureHordeMobsEffect.lureNearbyHordeMobs(serverLevel, serverPlayer, LURE_SEARCH_AREA, MAX_TARGETED_MOBS_PER_SEARCH);
             }
         }
+
         return super.applyEffectTick(pLivingEntity, pAmplifier);
     }
 

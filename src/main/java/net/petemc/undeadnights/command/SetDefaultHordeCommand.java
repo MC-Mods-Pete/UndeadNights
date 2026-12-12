@@ -11,14 +11,13 @@ import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
-import java.util.Objects;
 
 public class SetDefaultHordeCommand {
     public SetDefaultHordeCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("undeadnights")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("default_horde")
-                .then(Commands.argument("hordeId", IntegerArgumentType.integer(0))
+                .then(Commands.argument("hordeId", IntegerArgumentType.integer(1))
                 .executes((command) -> {
                     return defaultHorde(command.getSource(), IntegerArgumentType.getInteger(command, "hordeId"));
                 }))));
@@ -27,7 +26,7 @@ public class SetDefaultHordeCommand {
     private int defaultHorde(CommandSourceStack source, int defaultHordeId) throws CommandSyntaxException {
         String message = null;
         if (HordeConfig.getConfigVariant() == 2) {
-            if ((defaultHordeId > HordeConfig.getHordes().size()) || (defaultHordeId < 0)) {
+            if (defaultHordeId > HordeConfig.getHordes().size()) {
                 HordeSpawner.hordeIdFromHordesConfig = 1;
                 message = "Not a valid hordeId, value set to 1";
             } else {
@@ -39,8 +38,7 @@ public class SetDefaultHordeCommand {
             message = "Please note: Horde config variant 1 does not support multiple horde configs, value is always 1";
         }
 
-        Objects.requireNonNull(source.getEntity())
-                .sendSystemMessage(Component.literal(message));
+        source.sendSystemMessage(Component.literal(message));
 
         if (MainConfig.getPrintDebugMessages()) {
             UndeadNights.LOGGER.info(message);

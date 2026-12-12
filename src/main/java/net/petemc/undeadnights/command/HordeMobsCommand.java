@@ -13,7 +13,6 @@ import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
-import java.util.Objects;
 
 public class HordeMobsCommand {
     public static boolean hordeZombiesCanBreakBlocks = false;
@@ -63,7 +62,7 @@ public class HordeMobsCommand {
 
     private int removeMobs(CommandSourceStack source) throws CommandSyntaxException {
         int count = 0;
-        Objects.requireNonNull(source.getEntity()).sendSystemMessage(Component.translatable("message.undeadnights.command_remove_horde_mobs"));
+        source.sendSystemMessage(Component.translatable("message.undeadnights.command_remove_horde_mobs"));
         for (var hordeMobUUID : UndeadNights.serverState.spawnedHordeMobs.stream().toList()) {
             count++;
             Entity entity = source.getLevel().getEntities().get(hordeMobUUID);
@@ -81,8 +80,7 @@ public class HordeMobsCommand {
 
     private int printConfig(CommandSourceStack source) throws CommandSyntaxException {
         if (HordeConfig.getReadingConfigFailed()) {
-            Objects.requireNonNull(source.getEntity())
-                    .sendSystemMessage(Component.literal("Reading the horde mob config failed!\nSpawning 15 default horde zombies instead.\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
             return 0;
         }
         StringBuilder message = new StringBuilder("Variant: " + HordeConfig.getConfigVariant() + "\n");
@@ -111,11 +109,9 @@ public class HordeMobsCommand {
                 }
             }
         }
-        Objects.requireNonNull(source.getEntity())
-                .sendSystemMessage(Component.literal(message.toString()));
+        source.sendSystemMessage(Component.literal(message.toString()));
         if (HordeSpawner.invalidHordeMobEntry) {
-            Objects.requireNonNull(source.getEntity())
-                    .sendSystemMessage(Component.literal("A horde mob entry in the horde mob config could not be read!\nA default horde zombie will be spawned instead.\n" +
+            source.sendSystemMessage(Component.literal("A horde mob entry in the horde mob config could not be read!\nA default horde zombie will be spawned instead.\n" +
                             "Please check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
         }
         return 0;
@@ -124,12 +120,10 @@ public class HordeMobsCommand {
     private int blockBreaking(CommandSourceStack source, boolean value, int tier) throws CommandSyntaxException {
         if (tier == 0) {
             hordeZombiesCanBreakBlocks = value;
-            Objects.requireNonNull(source.getEntity())
-                    .sendSystemMessage(Component.literal("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")));
+            source.sendSystemMessage(Component.literal("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")));
         } else {
             hordeZombiesBlockBreakingTier = tier;
-            Objects.requireNonNull(source.getEntity())
-                    .sendSystemMessage(Component.literal("Setting block breaking tier " + tier));
+            source.sendSystemMessage(Component.literal("Setting block breaking tier " + tier));
         }
         return 0;
     }

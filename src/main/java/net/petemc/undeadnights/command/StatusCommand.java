@@ -2,14 +2,13 @@ package net.petemc.undeadnights.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
 public class StatusCommand {
@@ -29,15 +28,14 @@ public class StatusCommand {
                          "Is it HordeNight: " + UndeadNights.serverState.getHordeNight() + "\n" +
                          "SpawnCounter: " + UndeadNights.globalSpawnCounter + " of max " + MainConfig.getHordeMobsSpawnCap() + "\n" +
                          "Block breaking: " + (HordeMobsCommand.hordeZombiesCanBreakBlocks ? ("enabled, tier: " + HordeMobsCommand.hordeZombiesBlockBreakingTier) : "disabled") + "\n" +
-                         "Default Horde: " + HordeSpawner.hordeIdFromHordesConfig + ((HordeSpawner.hordeIdFromHordesConfig == 0) ? " (a horde will be chosen randomly)": "") + "\n";
-        if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-            serverPlayer.sendSystemMessage(Component.literal(message));
-        }
+                         "Default Horde: " + HordeSpawner.hordeIdFromHordesConfig + "\n";
+        source.sendSystemMessage(Component.literal(message));
 
         if (HordeConfig.getReadingConfigFailed()) {
-            if (source.getEntity() instanceof ServerPlayer serverPlayer) {
-                serverPlayer.sendSystemMessage(Component.literal("Reading horde config failed!\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
-            }
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
+        }
+        if (DifficultyConfigLoader.getReadingConfigFailed()) {
+            source.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
         }
 
         message = message + " (spawnedHordeMobs: " + UndeadNights.serverState.spawnedHordeMobs.size() + ", hordeMobsToRemove: " + UndeadNights.serverState.hordeMobsToRemove.size() + ")";
