@@ -1,5 +1,6 @@
 package net.petemc.undeadnights.event;
 
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.potion.ModPotions;
 import net.petemc.undeadnights.item.ModItems;
 import net.minecraftforge.event.brewing.BrewingRecipeRegisterEvent;
@@ -75,6 +76,7 @@ public class ForgeEvents {
                     if (UndeadNights.serverState.hordeMobsToRemove.contains(event.getEntity().getUUID())) {
                         UndeadNights.serverState.hordeMobsToRemove.remove(event.getEntity().getUUID());
                         UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                        HordeTargets.forget(event.getEntity().getUUID());
                         HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
                         event.getEntity().remove(Entity.RemovalReason.DISCARDED);
                         event.setCanceled(true);
@@ -124,6 +126,7 @@ public class ForgeEvents {
                         if ((event.getEntity().getRemovalReason() == Entity.RemovalReason.KILLED) || (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED)) {
                             UndeadNights.globalSpawnCounter--;
                             UndeadNights.serverState.spawnedHordeMobs.remove(event.getEntity().getUUID());
+                            HordeTargets.forget(event.getEntity().getUUID());
                             if (event.getEntity().getRemovalReason() == Entity.RemovalReason.DISCARDED) {
                                 HordeStatistics.hordeMobDiscarded(event.getLevel().getServer(), event.getEntity().getUUID());
                             }
@@ -174,6 +177,8 @@ public class ForgeEvents {
         if (entity == null) {
             return;
         }
+
+        HordeTargets.onEntityTick(entity);
 
         if (entity instanceof Zombie zombie && !zombie.level().isClientSide()
                 && (zombie.tickCount + zombie.getId()) % BreakBlockGoal.DRIPSTONE_CHECK_INTERVAL == 0) {
@@ -281,6 +286,7 @@ public class ForgeEvents {
             return;
         }
         HordeStatistics.onPlayerLoggedIn(serverPlayer);
+        HordeTargets.onPlayerLoggedIn(serverPlayer);
         // tell operators (and the singleplayer owner) on every login that a config file is broken
         if (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile())) {
             if (HordeConfig.getReadingConfigFailed()) {
@@ -311,6 +317,9 @@ public class ForgeEvents {
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!event.getEntity().level().isClientSide()) {
             HordeStatistics.onLivingDeath(event.getEntity());
+            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+                HordeTargets.onPlayerDeath(serverPlayer);
+            }
         }
     }
 

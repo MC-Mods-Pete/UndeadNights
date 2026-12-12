@@ -90,6 +90,8 @@ public class MainConfig
 
     public static boolean getPreventDespawnWhenInsideMaxTrackingRange() { return preventDespawnWhenInsideMaxTrackingRange; }
 
+    public static int getHordeRetargetDelaySeconds() { return hordeRetargetDelaySeconds; }
+
     public static boolean getSecurityCraftCompatibility() {
         return securityCraftCompatibility;
     }
@@ -255,6 +257,11 @@ public class MainConfig
             .comment("If true, horde mobs will not despawn when closer than the max tracking range | default: false")
             .define("preventDespawnWhenInsideMaxTrackingRange", false);
 
+    private static final ForgeConfigSpec.IntValue HORDE_RETARGET_DELAY_SECONDS = BUILDER_SERVER
+            .comment("Seconds after which horde mobs whose player logged out, died or left the dimension attack the nearest")
+            .comment("other player within 128 blocks instead. 0 = never | default: 60")
+            .defineInRange("hordeRetargetDelaySeconds", 60, 0, 3600);
+
     private static final ForgeConfigSpec.BooleanValue SECURITY_CRAFT_COMPATIBILITY = BUILDER_SERVER
             .comment("If true, Horde Zombies are not able to break reinforced blocks from the Security Craft mod | default: false")
             .define("securityCraftCompatibility", false);
@@ -335,6 +342,7 @@ public class MainConfig
     private static boolean enableAutomaticDifficultyProgression = true;
     private static boolean dynamicScalingCountsWorldDays = true;
     private static boolean preventDespawnWhenInsideMaxTrackingRange = false;
+    private static int hordeRetargetDelaySeconds = 60;
     private static boolean securityCraftCompatibility = false;
     private static boolean hordeMobsIgnoreMobGriefing = false;
     private static boolean hordeZombiesSpawnNaturally = true;
@@ -385,6 +393,7 @@ public class MainConfig
             enableAutomaticDifficultyProgression = ENABLE_AUTOMATIC_DIFFICULTY_PROGRESSION.get();
             dynamicScalingCountsWorldDays = DYNAMIC_SCALING_COUNTS_WORLD_DAYS.get();
             preventDespawnWhenInsideMaxTrackingRange = PREVENT_DESPAWN_WHEN_INSIDE_MAX_TRACKING_RANGE.get();
+            hordeRetargetDelaySeconds = HORDE_RETARGET_DELAY_SECONDS.get();
             securityCraftCompatibility = SECURITY_CRAFT_COMPATIBILITY.get();
             hordeMobsIgnoreMobGriefing = HORDE_MOBS_IGNORE_MOB_GRIEFING.get();
             hordeZombiesSpawnNaturally = HORDE_ZOMBIES_SPAWN_NATURALLY.get();

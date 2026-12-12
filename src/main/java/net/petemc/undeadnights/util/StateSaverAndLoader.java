@@ -63,6 +63,8 @@ public class StateSaverAndLoader extends SavedData {
     public HashSet<UUID> playersDiedInHordeNight = new HashSet<UUID>();
     public HashMap<UUID, HashSet<UUID>> bossHordeMobs = new HashMap<UUID, HashSet<UUID>>();
     public HashMap<UUID, Integer> bossHordesDefeatedOffline = new HashMap<UUID, Integer>();
+    // horde mob -> the player it attacks (HordeTargets), so the mob finds the player again after a relog or restart
+    public HashMap<UUID, UUID> hordeMobTargetPlayers = new HashMap<UUID, UUID>();
 
 
     // Setter and Getter functions
@@ -423,6 +425,8 @@ public class StateSaverAndLoader extends SavedData {
         });
         CompoundTag defeatedOfflineTag = tag.getCompound("bossHordesDefeatedOffline");
         defeatedOfflineTag.getAllKeys().forEach(key -> state.bossHordesDefeatedOffline.put(UUID.fromString(key), defeatedOfflineTag.getInt(key)));
+        CompoundTag targetPlayersTag = tag.getCompound("hordeMobTargetPlayers");
+        targetPlayersTag.getAllKeys().forEach(key -> state.hordeMobTargetPlayers.put(UUID.fromString(key), targetPlayersTag.getUUID(key)));
 
         state.setDirty();
         return state;
@@ -511,6 +515,9 @@ public class StateSaverAndLoader extends SavedData {
         CompoundTag defeatedOfflineTag = new CompoundTag();
         bossHordesDefeatedOffline.forEach((player, count) -> defeatedOfflineTag.putInt(player.toString(), count));
         tag.put("bossHordesDefeatedOffline", defeatedOfflineTag);
+        CompoundTag targetPlayersTag = new CompoundTag();
+        hordeMobTargetPlayers.forEach((mob, player) -> targetPlayersTag.putUUID(mob.toString(), player));
+        tag.put("hordeMobTargetPlayers", targetPlayersTag);
 
         return tag;
     }
