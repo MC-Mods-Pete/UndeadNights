@@ -16,6 +16,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.DeferredRegister;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.client.ModEntityRenderers;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
@@ -124,6 +125,8 @@ public class UndeadNights {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(server);
+
+		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(server);
 
 		// a broken difficulty config file is left untouched, so the user can fix it
