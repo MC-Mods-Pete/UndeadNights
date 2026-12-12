@@ -38,6 +38,7 @@ public class MainConfig implements ConfigData
         hordeMinDistanceToOtherPlayers = clamp(hordeMinDistanceToOtherPlayers, 0, 256);
         noHordeSpawnRadiusAroundRespawnPoints = clamp(noHordeSpawnRadiusAroundRespawnPoints, 0, 256);
         noHordeSpawnRadiusAroundWorldSpawn = clamp(noHordeSpawnRadiusAroundWorldSpawn, 0, 256);
+        hordeRetargetDelaySeconds = clamp(hordeRetargetDelaySeconds, 0, 3600);
         maxHealthHordeZombies = Math.min(2048.0, Math.max(1.0, maxHealthHordeZombies));
         maxHealthEliteZombies = Math.min(2048.0, Math.max(1.0, maxHealthEliteZombies));
         maxHealthDemolitionZombies = Math.min(2048.0, Math.max(1.0, maxHealthDemolitionZombies));
@@ -122,6 +123,8 @@ public class MainConfig implements ConfigData
     public static boolean getEnableAutomaticDifficultyProgression() { return INSTANCE.enableAutomaticDifficultyProgression; }
 
     public static boolean getPreventDespawnWhenInsideMaxTrackingRange() { return INSTANCE.preventDespawnWhenInsideMaxTrackingRange; }
+
+    public static int getHordeRetargetDelaySeconds() { return INSTANCE.hordeRetargetDelaySeconds; }
 
     public static boolean getSecurityCraftCompatibility() { return INSTANCE.securityCraftCompatibility; }
 
@@ -272,6 +275,10 @@ public class MainConfig implements ConfigData
     @ConfigEntry.Gui.Tooltip()
     @Comment("If true, horde mobs will not despawn when closer than the max tracking range | default: false")
     private boolean preventDespawnWhenInsideMaxTrackingRange = false;
+
+    @ConfigEntry.Gui.Tooltip()
+    @Comment("Seconds after which horde mobs whose player logged out, died or left the dimension attack the nearest other player within 128 blocks instead, 0 = never (0 to 3600) | default: 60")
+    private int hordeRetargetDelaySeconds = 60;
 
     @ConfigEntry.Gui.Tooltip()
     @Comment("If true, Horde Zombies are not able to break reinforced blocks from the Security Craft mod | default: false")
