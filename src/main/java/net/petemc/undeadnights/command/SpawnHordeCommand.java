@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.server.level.ServerPlayer;
 import net.petemc.undeadnights.util.HordeDimensions;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.MainConfig;
 
@@ -102,12 +103,18 @@ public class SpawnHordeCommand {
         }
     }
 
+    /** Mob ids of the horde mob config that are no mob of this server: at start only in the log, here also in the chat. */
+    private static void sendUnknownHordeMobs(CommandSourceStack source) {
+        HordeMobIds.unknownMobMessages().forEach(source::sendSystemMessage);
+    }
+
     private int spawnHorde(CommandSourceStack source) throws CommandSyntaxException {
         if (refusedBecauseHordesCannotSpawn(source)) {
             return 0;
         }
         if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
             sendUnknownDimensions(source);
+            sendUnknownHordeMobs(source);
             // all players in the dimensions with hordes; the others are named, so the command says why they get none
             List<ServerPlayer> skipped = new ArrayList<>();
             boolean anyPlayer = false;
@@ -148,6 +155,7 @@ public class SpawnHordeCommand {
         }
         if (UndeadNights.globalSpawnCounter < MainConfig.getHordeMobsSpawnCap()) {
             sendUnknownDimensions(source);
+            sendUnknownHordeMobs(source);
             if (!pTargets.isEmpty()) {
                 for (Entity entity : pTargets) {
                     if (entity instanceof Player && !HordeDimensions.isHordeDimension(entity.level)) {
