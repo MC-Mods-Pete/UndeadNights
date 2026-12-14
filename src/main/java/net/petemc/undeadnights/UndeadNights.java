@@ -20,6 +20,7 @@ import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.client.ModEntityRenderers;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.command.HordeMobsCommand;
 import net.petemc.undeadnights.command.SpawnHordeCommand;
 import net.petemc.undeadnights.config.HordeConfig;
@@ -128,6 +129,7 @@ public class UndeadNights {
 
 		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(server);
+		HordeMobIds.warnAboutUnknownMobs();
 
 		// a broken difficulty config file is left untouched, so the user can fix it
 		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {

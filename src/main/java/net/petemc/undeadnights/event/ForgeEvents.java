@@ -30,6 +30,7 @@ import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.command.ConfigCommand;
 import net.petemc.undeadnights.util.HordeTargets;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.UndeadNights;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
@@ -294,7 +295,7 @@ public class ForgeEvents {
         }
         HordeStatistics.onPlayerLoggedIn(serverPlayer);
         HordeTargets.onPlayerLoggedIn(serverPlayer);
-        // tell operators (and the singleplayer owner) on every login that a config file is broken
+        // tell operators (and the singleplayer owner) on every login that a config file is broken or names unknown mobs
         if (CommandPermissionLevels.LEVEL_GAMEMASTERS.check(serverPlayer.permissions()) || serverPlayer.level().getServer().isSingleplayerOwner(serverPlayer.nameAndId())) {
             if (HordeConfig.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
@@ -302,6 +303,7 @@ public class ForgeEvents {
             if (DifficultyConfigLoader.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
             }
+            HordeMobIds.unknownMobMessages().forEach(serverPlayer::sendSystemMessage);
         }
         // tell every player once that the grace period was changed in the config
         int announcedGracePeriod = UndeadNights.serverState.getGracePeriodNotice();
