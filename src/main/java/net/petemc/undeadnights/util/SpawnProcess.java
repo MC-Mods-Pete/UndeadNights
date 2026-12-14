@@ -3,7 +3,6 @@ package net.petemc.undeadnights.util;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
@@ -495,10 +494,8 @@ public class SpawnProcess {
     public static int spawnHordeMob(ServerLevel level, RandomExtention randomSource, BlockPos pos, Player player, HordeConfig.MobSpawnData mobSpawnData) {
         // Local flag – must not be the static field (which would corrupt subsequent calls).
         boolean invalidEntry = false;
-        ResourceLocation mobResource = ResourceLocation.parse(mobSpawnData.mobId());
-        EntityType<?> mobType = BuiltInRegistries.ENTITY_TYPE.get(mobResource);
 
-        if (!mobType.toString().contains(mobResource.getPath()) || !mobType.toString().contains(mobResource.getNamespace())) {
+        if (!HordeMobIds.isKnownMob(mobSpawnData.mobId())) {
             invalidEntry = true;
             HordeSpawner.invalidHordeMobEntry = true;
             UndeadNights.LOGGER.warn("Spawning entry {} from the config file failed! Spawning default horde zombie instead.", mobSpawnData.mobId());
