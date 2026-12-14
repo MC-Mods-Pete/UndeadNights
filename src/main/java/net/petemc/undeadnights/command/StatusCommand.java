@@ -10,6 +10,7 @@ import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
 import java.util.Objects;
@@ -40,6 +41,7 @@ public class StatusCommand {
         if (DifficultyConfigLoader.getReadingConfigFailed()) {
             source.sendSuccess(DifficultyConfigLoader.getReadingConfigFailedMessage(), false);
         }
+        HordeMobIds.unknownMobMessages().forEach(warning -> source.sendSuccess(warning, false));
 
         message = message + " (spawnedHordeMobs: " + UndeadNights.serverState.spawnedHordeMobs.size() + ", hordeMobsToRemove: " + UndeadNights.serverState.hordeMobsToRemove.size() + ")";
 
