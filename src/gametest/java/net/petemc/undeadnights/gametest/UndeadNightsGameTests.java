@@ -45,6 +45,7 @@ import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
 import net.petemc.undeadnights.config.difficulty.DifficultyLevel;
 import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.util.RandomExtention;
 import net.petemc.undeadnights.util.SpawnProcess;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
@@ -704,6 +705,89 @@ public class UndeadNightsGameTests {
         } finally {
             if (player != null) removePlayer(player);
             clearPlatform(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A horde mob config of variant 1 with the default mob and the given horde mobs (chance 10 each). */
+    static String hordeMobsConfig(String defaultMobId, String... mobIds) {
+        JsonObject json = new JsonObject();
+        json.addProperty("configVariant", 1);
+        json.addProperty("internalConfigVersion", 1);
+        json.addProperty("maxWaveSize", 4);
+        json.addProperty("defaultMobId", defaultMobId);
+        JsonArray mobs = new JsonArray();
+        for (String mobId : mobIds) {
+            JsonObject mob = new JsonObject();
+            mob.addProperty("mobId", mobId);
+            mob.addProperty("spawnChance", 10);
+            mobs.add(mob);
+        }
+        json.add("hordeMobs", mobs);
+        return TestEnv.pretty(json);
+    }
+
+    private static final String UNKNOWN_HORDE_MOB = "message.undeadnights.unknown_horde_mob";
+
+    /** The unknown horde mob ids the command names, in order. */
+    private static List<String> namedUnknownHordeMobs(List<Component> messages) {
+        List<String> ids = new ArrayList<>();
+        for (Component message : messages) {
+            if (message.getContents() instanceof TranslatableContents t && t.getKey().equals(UNKNOWN_HORDE_MOB)) {
+                ids.add(String.valueOf(t.getArgs()[0]));
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * Every mob id of the horde mob config in use that is no mob of the server is named once in the chat by spawn_horde
+     * (both variants of the command), status and the login of an operator (not of a normal player), with both variants
+     * of the config; the server start logs the same ids.
+     */
+    @GameTest(environment = "undeadnights:" + SYNC, structure = "undeadnights:platform", maxTicks = 100)
+    public void unknownHordeMobsAreNamedInTheChat(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        GameProfile operator = new GameProfile(UUID.randomUUID(), "test-operator");
+        ServerPlayer player = null;
+        ServerPlayer op = null;
+        try (TestEnv env = new TestEnv(server)) {
+            env.freshState();
+            env.hordes(hordeMobsConfig("undeadnights_test:no_default_mob", "minecraft:husk", "undeadnights_test:no_such_mob",
+                    "Not A Mob", "undeadnights_test:no_such_mob"));
+            List<String> expected = List.of("undeadnights_test:no_default_mob", "undeadnights_test:no_such_mob", "Not A Mob");
+            check(HordeMobIds.unknownMobIds().equals(expected), "unknown mob ids of variant 1: " + HordeMobIds.unknownMobIds());
+
+            player = testPlayer(helper, CENTRE, CENTRE);
+            check(!chatKeys(player).contains(UNKNOWN_HORDE_MOB), "a normal player was told about the unknown horde mobs");
+            // op() would use the operator level of the GameTest server, which is 0
+            server.getPlayerList().getOps().add(new net.minecraft.server.players.ServerOpListEntry(new net.minecraft.server.players.NameAndId(operator), net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER, false));
+            op = testPlayer(helper, CENTRE, CENTRE, operator);
+            check(chatKeys(op).stream().filter(UNKNOWN_HORDE_MOB::equals).count() == expected.size(),
+                    "operator not told about the 3 unknown horde mobs on login: " + chatKeys(op));
+
+            String withTarget = "undeadnights spawn_horde " + player.getStringUUID();
+            for (String command : new String[]{"undeadnights spawn_horde", withTarget, "undeadnights status"}) {
+                List<Component> output = runAsConsole(level, command);
+                check(namedUnknownHordeMobs(output).equals(expected), command + ": unknown horde mobs of variant 1 named: " + text(output));
+            }
+
+            env.hordes(hordesConfig(1, new String[]{"minecraft:husk", "1", "1"}, new String[]{"undeadnights_test:no_such_mob", "1", "1"}));
+            List<Component> output = runAsConsole(level, withTarget);
+            check(namedUnknownHordeMobs(output).equals(List.of("undeadnights_test:no_such_mob")),
+                    "unknown horde mob of variant 2 (not the default horde) named: " + text(output));
+
+            env.hordes(hordeMobsConfig("undeadnights:horde_zombie", "minecraft:husk", "undeadnights:elite_zombie"));
+            for (String command : new String[]{withTarget, "undeadnights status"}) {
+                output = runAsConsole(level, command);
+                check(!hasKey(output, UNKNOWN_HORDE_MOB), command + ": unknown horde mob named with a valid config: " + text(output));
+            }
+        } finally {
+            net.petemc.undeadnights.command.SpawnHordeCommand.clearAllPendingCommandHordes();
+            server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(operator));
+            if (player != null) removePlayer(player);
+            if (op != null) removePlayer(op);
         }
         helper.succeed();
     }
