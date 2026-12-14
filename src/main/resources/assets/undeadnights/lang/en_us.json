@@ -55,6 +55,7 @@
   "message.undeadnights.command_spawn_horde_mod_disabled": "No horde: Undead Nights is disabled (option undeadNightsEnabled).",
   "message.undeadnights.command_spawn_horde_mob_spawning_off": "No horde: the gamerule doMobSpawning is off. To spawn hordes anyway, turn on the option ignoreDoMobSpawningGamerule.",
   "message.undeadnights.command_unknown_horde_dimension": "hordeDimensions: there is no dimension %s on this server, it is ignored.",
+  "message.undeadnights.unknown_horde_mob": "Horde mob config: there is no mob %s on this server (typo or mod not installed), a Horde Zombie spawns in its place.",
   "message.undeadnights.command_spawn_horde_failed": "Spawning horde failed (e.g. could not find a spawn location)!",
   "message.undeadnights.command_remove_horde_mobs": "Removing all horde mobs from this world.",
   "message.undeadnights.difficulty_level_changed": "The difficulty level has changed.",

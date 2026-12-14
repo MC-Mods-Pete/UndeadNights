@@ -20,6 +20,7 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.client.render.DemolitionZombieRenderer;
 import net.petemc.undeadnights.client.render.EliteZombieRenderer;
 import net.petemc.undeadnights.client.render.HordeZombieRenderer;
@@ -122,6 +123,7 @@ public class UndeadNights {
 
 		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(server);
+		HordeMobIds.warnAboutUnknownMobs();
 
 		// a broken difficulty config file is left untouched, so the user can fix it
 		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {
