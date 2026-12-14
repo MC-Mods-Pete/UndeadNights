@@ -43,6 +43,7 @@ import net.petemc.undeadnights.entity.HordeZombieEntity;
 import net.petemc.undeadnights.entity.ai.goal.BreakBlockGoal;
 import net.petemc.undeadnights.stats.HordeStatistics;
 import net.petemc.undeadnights.util.MobGriefing;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.util.ModTags;
 
@@ -273,7 +274,7 @@ public class ForgeEvents {
         }
         HordeStatistics.onPlayerLoggedIn(serverPlayer);
         HordeTargets.onPlayerLoggedIn(serverPlayer);
-        // tell operators (and the singleplayer owner) on every login that a config file is broken
+        // tell operators (and the singleplayer owner) on every login that a config file is broken or names unknown mobs
         if (serverPlayer.hasPermissions(2) || serverPlayer.server.isSingleplayerOwner(serverPlayer.getGameProfile())) {
             if (HordeConfig.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
@@ -281,6 +282,7 @@ public class ForgeEvents {
             if (DifficultyConfigLoader.getReadingConfigFailed()) {
                 serverPlayer.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
             }
+            HordeMobIds.unknownMobMessages().forEach(serverPlayer::sendSystemMessage);
         }
         // tell every player once that the grace period was changed in the config
         int announcedGracePeriod = UndeadNights.serverState.getGracePeriodNotice();

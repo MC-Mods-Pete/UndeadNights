@@ -14,6 +14,7 @@ import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.petemc.undeadnights.stats.ModStats;
 import net.petemc.undeadnights.util.HordeDimensions;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
@@ -114,6 +115,7 @@ public class UndeadNights {
 		UndeadNights.serverState = StateSaverAndLoader.getServerState(event.getServer());
 		HordeTargets.clear();
 		HordeDimensions.warnAboutUnknownDimensions(event.getServer());
+		HordeMobIds.warnAboutUnknownMobs();
 
 		// a broken difficulty config file is left untouched, so the user can fix it
 		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {
