@@ -712,6 +712,33 @@ public class UndeadNightsGameTests {
         return TestEnv.pretty(json);
     }
 
+    /**
+     * A mob id of the horde mob config that is no mob of the server (typo, mod not installed) spawns a Horde Zombie in
+     * its place, also an id that is no valid resource location. Forge 1.18.2 to 1.20.1 spawned nothing before 3.0.0
+     * (Forge's registry returns the pig for an unknown id, not null).
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void unknownHordeMobSpawnsAHordeZombieInstead(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = null;
+        try (TestEnv env = new TestEnv(level.getServer())) {
+            StateSaverAndLoader state = env.freshState();
+            player = testPlayer(helper, CENTRE, CENTRE);
+            for (String mobId : new String[]{"undeadnights_test:no_such_mob", "Not A Mob"}) {
+                env.hordes(hordesConfig(1, new String[]{mobId, "2", "2"}));
+                List<Entity> mobs = spawnHorde(level, player, state);
+                check(mobs.size() == 2 && mobs.stream().allMatch(m -> id(m).equals("undeadnights:horde_zombie")),
+                        mobId + ": no 2 Horde Zombies in place of the unknown mob: " + mobs.stream().map(UndeadNightsGameTests::id).toList());
+                check(HordeSpawner.invalidHordeMobEntry, mobId + ": horde_mobs would not warn about the unknown mob");
+                discard(mobs);
+            }
+        } finally {
+            if (player != null) removePlayer(player);
+            clearPlatform(helper);
+        }
+        helper.succeed();
+    }
+
     private static final String UNKNOWN_HORDE_MOB = "message.undeadnights.unknown_horde_mob";
 
     /** The unknown horde mob ids the command names, in order. */

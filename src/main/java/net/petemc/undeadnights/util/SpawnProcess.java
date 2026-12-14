@@ -20,7 +20,6 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.world.level.Level;
 import net.petemc.undeadnights.config.difficulty.DifficultySettingsHordes;
 import net.petemc.undeadnights.UndeadNights;
@@ -495,8 +494,8 @@ public class SpawnProcess {
         // Local flag – must not be the static field (which would corrupt subsequent calls).
         boolean invalidEntry = false;
 
-        EntityType<?> mobType = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation(mobSpawnData.mobId()));
-        if (mobType == null) {
+        // Forge's entity type registry returns the pig for an unknown id, never null
+        if (!HordeMobIds.isKnownMob(mobSpawnData.mobId())) {
             invalidEntry = true;
             HordeSpawner.invalidHordeMobEntry = true;
             UndeadNights.LOGGER.warn("Spawning entry {} from the config file failed! Spawning default horde zombie instead.", mobSpawnData.mobId());
