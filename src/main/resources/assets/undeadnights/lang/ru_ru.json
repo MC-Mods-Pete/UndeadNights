@@ -41,6 +41,7 @@
   "message.undeadnights.command_spawn_horde_mod_disabled": "Орды не будет: Undead Nights отключён (параметр undeadNightsEnabled).",
   "message.undeadnights.command_spawn_horde_mob_spawning_off": "Орды не будет: игровое правило doMobSpawning выключено. Чтобы всё равно создавать орды, включите параметр ignoreDoMobSpawningGamerule.",
   "message.undeadnights.command_unknown_horde_dimension": "hordeDimensions: на этом сервере нет измерения %s, оно игнорируется.",
+  "message.undeadnights.unknown_horde_mob": "Конфиг мобов орды: на этом сервере нет моба %s (опечатка или мод не установлен), вместо него появляется Зомби орды.",
   "message.undeadnights.command_remove_horde_mobs": "Удаление всех мобов орды из этого мира.",
 
   "sounds.undeadnights.horde_scream": "Крик орды",
