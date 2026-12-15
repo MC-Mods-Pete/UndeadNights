@@ -18,8 +18,31 @@ base {
 	archivesName = project.mod_name
 }
 
+// GameTests live in their own source set (a small mod of its own), so they are not part of the released jar.
+// They are only loaded by the gameTestServer run (mcgradle runGameTestServer).
+sourceSets {
+	gametest {
+		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+	}
+}
+
 loom {
 	accessWidenerPath = file("src/main/resources/${mod_id}.accesswidener")
+
+	createRemapConfigurations(sourceSets.gametest)
+
+	runs {
+		// runs all GameTests on a headless server and exits (exit code 1 if a required test failed)
+		gameTestServer {
+			server()
+			name "Game Test Server"
+			vmArg "-Dfabric-api.gametest"
+			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest-report.xml"
+			runDir "run"
+			source sourceSets.gametest
+		}
+	}
 }
 
 repositories {
@@ -38,6 +61,42 @@ repositories {
 			includeGroup "curse.maven"
 		}
 	}
+    maven {
+        name 'Modrinth'
+        url 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+    maven {
+        name 'mavenCentral'
+        url 'https://repo.maven.apache.org/maven2/'
+    }
+}
+
+// Comforts (only for the GameTests) bundles its library (Cardinal Components) as nested jars;
+// the dev runs do not load nested jars of dependencies, so they are taken from the Comforts jar
+configurations {
+	comfortsJar { transitive = false }
+}
+
+dependencies {
+	comfortsJar "maven.modrinth:comforts:${comforts_version}"
+}
+
+def comfortsNestedJar(String name) {
+	File target = layout.buildDirectory.file("comforts-nested/${name}").get().asFile
+	if (!target.exists()) {
+		copy {
+			from(zipTree(configurations.comfortsJar.singleFile)) {
+				include "META-INF/jars/${name}"
+				eachFile { path = name }
+			}
+			into target.parentFile
+			includeEmptyDirs = false
+		}
+	}
+	return target
 }
 
 fabricApi {
@@ -47,7 +106,7 @@ fabricApi {
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
@@ -55,10 +114,19 @@ dependencies {
 	modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 	modApi("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
 		exclude(group: "net.fabricmc.fabric-api")
+		// Cloth Config 6 for 1.18.2 brings an old Fabric Loader, a second loader on the classpath of the dev runs
+		exclude(group: "net.fabricmc", module: "fabric-loader")
 	}
 	include "me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}"
 
-	modImplementation "curse.maven:jade-324717:${project.jade_version}"
+    modImplementation "curse.maven:jade-324717:${project.jade_version}"
+
+    modCompileOnly "maven.modrinth:comforts:${comforts_version}"
+    // only for the GameTests: Comforts for the test of sleeping in a sleeping bag on a horde night, with the
+    // libraries it bundles as nested jars
+    modGametestRuntimeOnly "maven.modrinth:comforts:${comforts_version}"
+    modGametestRuntimeOnly files(comfortsNestedJar("cardinal-components-base-${cardinal_components_version}.jar"))
+    modGametestRuntimeOnly files(comfortsNestedJar("cardinal-components-entity-${cardinal_components_version}.jar"))
 }
 
 processResources {

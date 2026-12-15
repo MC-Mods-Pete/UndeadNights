@@ -1,30 +1,57 @@
 package net.petemc.undeadnights.entity;
 
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnGroup;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.registry.Registry;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.petemc.undeadnights.UndeadNights;
 
+import java.util.function.Supplier;
+
+/**
+ * Entity types of the mod. Suppliers like the DeferredRegister of Forge, so the shared code stays the same.
+ */
 public class ModEntities {
-    public static final EntityType<HordeZombieEntity> HORDE_ZOMBIE = Registry.register(Registry.ENTITY_TYPE,
-            new Identifier(UndeadNights.MOD_ID, "horde_zombie"),
-            EntityType.Builder.create(HordeZombieEntity::new, SpawnGroup.MONSTER)
-                    .setDimensions(0.6f, 1.95f).build(new Identifier(UndeadNights.MOD_ID, "horde_zombie").toString()));
-    public static final EntityType<DemolitionZombieEntity> DEMOLITION_ZOMBIE = Registry.register(Registry.ENTITY_TYPE,
-            new Identifier(UndeadNights.MOD_ID, "demolition_zombie"),
-            EntityType.Builder.create(DemolitionZombieEntity::new, SpawnGroup.MONSTER)
-                    .setDimensions(0.6f, 1.95f).build(new Identifier(UndeadNights.MOD_ID, "demolition_zombie").toString()));
-    public static final EntityType<EliteZombieEntity> ELITE_ZOMBIE = Registry.register(Registry.ENTITY_TYPE,
-            new Identifier(UndeadNights.MOD_ID, "elite_zombie"),
-            EntityType.Builder.create(EliteZombieEntity::new, SpawnGroup.MONSTER)
-                    .setDimensions(0.6f, 1.95f).build(new Identifier(UndeadNights.MOD_ID, "elite_zombie").toString()));
-    public static final EntityType<DemolitionZombieProjectileEntity> TNT_PROJECTILE = Registry.register(Registry.ENTITY_TYPE,
-            new Identifier(UndeadNights.MOD_ID, "tnt_projectile"),
-            EntityType.Builder.<DemolitionZombieProjectileEntity>create(DemolitionZombieProjectileEntity::new, SpawnGroup.MISC)
-                    //.setShouldReceiveVelocityUpdates(true)
-                    .maxTrackingRange(64)
-                    .trackingTickInterval(1)
-                    .setDimensions(0.5f, 0.5f)
-                    .build(new Identifier(UndeadNights.MOD_ID, "tnt_projectile").toString()));
+    private static final EntityType<HordeZombieEntity> HORDE_ZOMBIE_TYPE = register("horde_zombie",
+            EntityType.Builder.of(HordeZombieEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f));
+    private static final EntityType<DemolitionZombieEntity> DEMOLITION_ZOMBIE_TYPE = register("demolition_zombie",
+            EntityType.Builder.of(DemolitionZombieEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f));
+    private static final EntityType<EliteZombieEntity> ELITE_ZOMBIE_TYPE = register("elite_zombie",
+            EntityType.Builder.of(EliteZombieEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f));
+    private static final EntityType<DemolitionZombieProjectileEntity> TNT_PROJECTILE_TYPE = register("tnt_projectile",
+            EntityType.Builder.<DemolitionZombieProjectileEntity>of(DemolitionZombieProjectileEntity::new, MobCategory.MISC)
+                    .clientTrackingRange(64)
+                    .updateInterval(1)
+                    .sized(0.5F, 0.5F)
+                    .noSummon());
+
+    public static final Supplier<EntityType<HordeZombieEntity>> HORDE_ZOMBIE = () -> HORDE_ZOMBIE_TYPE;
+    public static final Supplier<EntityType<DemolitionZombieEntity>> DEMOLITION_ZOMBIE = () -> DEMOLITION_ZOMBIE_TYPE;
+    public static final Supplier<EntityType<EliteZombieEntity>> ELITE_ZOMBIE = () -> ELITE_ZOMBIE_TYPE;
+    public static final Supplier<EntityType<DemolitionZombieProjectileEntity>> TNT_PROJECTILE = () -> TNT_PROJECTILE_TYPE;
+
+    private static <T extends Entity> EntityType<T> register(String name, EntityType.Builder<T> builder) {
+        return Registry.register(Registry.ENTITY_TYPE, new ResourceLocation(UndeadNights.MOD_ID, name), builder.build(name));
+    }
+
+    /** Attributes, spawn placements and natural spawns (the Forge version: events and biome modifier files). */
+    public static void initModEntities() {
+        FabricDefaultAttributeRegistry.register(HORDE_ZOMBIE_TYPE, HordeZombieEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(DEMOLITION_ZOMBIE_TYPE, DemolitionZombieEntity.createAttributes());
+        FabricDefaultAttributeRegistry.register(ELITE_ZOMBIE_TYPE, EliteZombieEntity.createAttributes());
+
+        HordeZombieEntity.initSpawnConditions();
+        EliteZombieEntity.initSpawnConditions();
+        DemolitionZombieEntity.initSpawnConditions();
+
+        // same weights and group sizes as the other versions; 1.18.2 has no biome tag #minecraft:is_overworld, the
+        // Overworld biomes are the ones of the Overworld biome source
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.MONSTER, HORDE_ZOMBIE_TYPE, 20, 2, 3);
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.MONSTER, ELITE_ZOMBIE_TYPE, 9, 1, 1);
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.MONSTER, DEMOLITION_ZOMBIE_TYPE, 10, 1, 2);
+    }
 }

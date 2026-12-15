@@ -1,14 +1,21 @@
 {
 	"required": true,
-	"minVersion": "0.8",
+	"minVersion": "0.7",
 	"package": "net.petemc.undeadnights.mixin",
-	"compatibilityLevel": "JAVA_16",
+	"compatibilityLevel": "JAVA_17",
 	"mixins": [
-		"ServerWorldMixin",
-		"ServerPlayerEntityMixin",
-		"PlayerEntityMixin",
-		"ZombieEntityMixin",
-		"ServerEntityManagerMixin"
+      "BaseComfortBlocksMixin",
+      "ExplosionMixin",
+      "LivingEntityEventsMixin",
+      "LivingEntityMixin",
+      "MobEntityMixin",
+      "PersistentEntitySectionManagerMixin",
+      "PlayerEntityBedSleepingMessageMixin",
+      "PlayerEntityMixin",
+      "PotionBrewingInvoker",
+      "ServerLevelMixin",
+      "ServerPlayerEventsMixin",
+      "ZombieEntityMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
