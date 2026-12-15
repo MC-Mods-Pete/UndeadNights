@@ -1,50 +1,50 @@
 package net.petemc.undeadnights.command;
 
-import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.command.CommandRegistryAccess;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
-import net.petemc.undeadnights.world.spawner.UndeadSpawner;
-
-import java.util.Objects;
+import net.petemc.undeadnights.config.difficulty.DifficultyConfigLoader;
+import net.petemc.undeadnights.util.HordeMobIds;
+import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
 public class StatusCommand {
-
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher, CommandRegistryAccess commandRegistryAccess, CommandManager.RegistrationEnvironment registrationEnvironment) {
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("status")
-                        .executes(StatusCommand::status)));
+    public StatusCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("status")
+                .executes((command) -> {
+                    return status(command.getSource());
+                })));
     }
 
-    private static int status(CommandContext<ServerCommandSource> context) {
-        String message = "DayCounter: " + UndeadNights.serverState.getDaysCounter() + " (max " + MainConfig.getDaysBetweenHordeNights() + ")\n" +
-                "HordeNight: " + UndeadNights.serverState.getHordeNight() + "\n" +
-                "SpawnCounter: " + UndeadNights.globalSpawnCounter + " of max " + MainConfig.getHordeMobsSpawnCap() + "\n" +
-                "Block breaking: " + (HordeMobsCommand.hordeZombiesCanBreakBlocks ? ("enabled, tier: " + HordeMobsCommand.hordeZombiesBlockBreakingTier) : "disabled") + "\n" +
-                "Default Horde: " + UndeadSpawner.hordeToSpawn + ((UndeadSpawner.hordeToSpawn == 0) ? " (a horde will be chosen randomly)": "") + "\n";
-        Objects.requireNonNull(context.getSource().getEntity())
-                .sendMessage(Text.literal(message));
+    private int status(CommandSourceStack source) throws CommandSyntaxException {
+        String message = "DayCounter: " + UndeadNights.serverState.getDaysCounter() + " (max " + UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights() + ")\n" +
+                         "Grace period: " + UndeadNights.serverState.getGracePeriod() + " (of " + MainConfig.getGracePeriodBeforeFirstHordeNight() + " days remaining)\n" +
+                         "UndeadNights enabled: " + MainConfig.getUndeadNightsEnabled() + "\n" +
+                         "Is it HordeNight: " + UndeadNights.serverState.getHordeNight() + "\n" +
+                         "SpawnCounter: " + UndeadNights.globalSpawnCounter + " of max " + MainConfig.getHordeMobsSpawnCap() + "\n" +
+                         "Block breaking: " + (HordeMobsCommand.hordeZombiesCanBreakBlocks ? ("enabled, tier: " + HordeMobsCommand.hordeZombiesBlockBreakingTier) : "disabled") + "\n" +
+                         "Default Horde: " + HordeSpawner.hordeIdFromHordesConfig + "\n";
+        source.sendSystemMessage(Component.literal(message));
 
         if (HordeConfig.getReadingConfigFailed()) {
-            Objects.requireNonNull(context.getSource().getEntity())
-                    .sendMessage(Text.literal("Reading horde config failed!\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").formatted(Formatting.YELLOW));
-
-
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
         }
+        if (DifficultyConfigLoader.getReadingConfigFailed()) {
+            source.sendSystemMessage(DifficultyConfigLoader.getReadingConfigFailedMessage());
+        }
+        HordeMobIds.unknownMobMessages().forEach(source::sendSystemMessage);
 
         message = message + " (spawnedHordeMobs: " + UndeadNights.serverState.spawnedHordeMobs.size() + ", hordeMobsToRemove: " + UndeadNights.serverState.hordeMobsToRemove.size() + ")";
 
         if (MainConfig.getPrintDebugMessages()) {
             UndeadNights.LOGGER.info(message);
         }
-        return Command.SINGLE_SUCCESS;
+        return 0;
     }
 }

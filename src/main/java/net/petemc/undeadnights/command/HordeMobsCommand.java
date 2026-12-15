@@ -1,71 +1,71 @@
 package net.petemc.undeadnights.command;
 
-import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.command.CommandRegistryAccess;
-import net.minecraft.entity.Entity;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
-import net.petemc.undeadnights.world.spawner.UndeadSpawner;
+import net.petemc.undeadnights.world.spawner.HordeSpawner;
 
-import java.util.Objects;
 
 public class HordeMobsCommand {
     public static boolean hordeZombiesCanBreakBlocks = false;
     public static int hordeZombiesBlockBreakingTier = 1;
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher, CommandRegistryAccess commandRegistryAccess, CommandManager.RegistrationEnvironment registrationEnvironment) {
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("horde_mobs")
-                .then(CommandManager.literal("remove_all")
-                .executes(HordeMobsCommand::removeMobs))));
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("horde_mobs")
-                .then(CommandManager.literal("print_config")
-                .executes(HordeMobsCommand::printConfig))));
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("horde_mobs")
-                .then(CommandManager.literal("block_breaking")
-                .then(CommandManager.literal("enable")
+    public HordeMobsCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("horde_mobs")
+                .then(Commands.literal("remove_all")
+                .executes((command) -> {
+                    return removeMobs(command.getSource());
+        }))));
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("horde_mobs")
+                .then(Commands.literal("print_config")
+                .executes((command) -> {
+                    return printConfig(command.getSource());
+        }))));
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("horde_mobs")
+                .then(Commands.literal("block_breaking")
+                .then(Commands.literal("enable")
                 .executes((command) -> {
                     return blockBreaking(command.getSource(), true, 0);
-                })))));
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("horde_mobs")
-                .then(CommandManager.literal("block_breaking")
-                .then(CommandManager.literal("disable")
+        })))));
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("horde_mobs")
+                .then(Commands.literal("block_breaking")
+                .then(Commands.literal("disable")
                 .executes((command) -> {
                     return blockBreaking(command.getSource(), false, 0);
-                })))));
-        dispatcher.register(CommandManager.literal("undeadnights")
-                .requires(source -> source.hasPermissionLevel(2))
-                .then(CommandManager.literal("horde_mobs")
-                .then(CommandManager.literal("block_breaking")
-                .then(CommandManager.literal("set_tier")
-                .then(CommandManager.argument("tierValue", IntegerArgumentType.integer(1))
+        })))));
+        dispatcher.register(Commands.literal("undeadnights")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("horde_mobs")
+                .then(Commands.literal("block_breaking")
+                .then(Commands.literal("set_tier")
+                .then(Commands.argument("tierValue", IntegerArgumentType.integer(1))
                 .executes((command) -> {
-                    return blockBreaking(command.getSource(), false, IntegerArgumentType.getInteger(command, "tierValue"));
-                }))))));
-
+                   return blockBreaking(command.getSource(), false, IntegerArgumentType.getInteger(command, "tierValue"));
+        }))))));
     }
 
-    private static int removeMobs(CommandContext<ServerCommandSource> context) {
+    private int removeMobs(CommandSourceStack source) throws CommandSyntaxException {
         int count = 0;
-        Objects.requireNonNull(context.getSource().getEntity()).sendMessage(Text.translatable("message.undeadnights.command_remove_horde_mobs"));
+        source.sendSystemMessage(Component.translatable("message.undeadnights.command_remove_horde_mobs"));
         for (var hordeMobUUID : UndeadNights.serverState.spawnedHordeMobs.stream().toList()) {
             count++;
-            Entity entity = context.getSource().getWorld().getEntity(hordeMobUUID);
+            Entity entity = source.getLevel().getEntity(hordeMobUUID);
             if (entity != null) {
                 entity.discard();
             } else {
@@ -75,13 +75,12 @@ public class HordeMobsCommand {
         if (MainConfig.getPrintDebugMessages()) {
             UndeadNights.LOGGER.info("{} horde mobs removed or marked for removal", count);
         }
-        return Command.SINGLE_SUCCESS;
+        return 0;
     }
 
-    private static int printConfig(CommandContext<ServerCommandSource> context) {
+    private int printConfig(CommandSourceStack source) throws CommandSyntaxException {
         if (HordeConfig.getReadingConfigFailed()) {
-            Objects.requireNonNull(context.getSource().getEntity())
-                    .sendMessage(Text.literal("Reading the horde mob config failed!\nSpawning 15 default horde zombies instead.\nPlease check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").formatted(Formatting.YELLOW));
+            source.sendSystemMessage(HordeConfig.getReadingConfigFailedMessage());
             return 0;
         }
         StringBuilder message = new StringBuilder("Variant: " + HordeConfig.getConfigVariant() + "\n");
@@ -110,27 +109,21 @@ public class HordeMobsCommand {
                 }
             }
         }
-        Objects.requireNonNull(context.getSource().getEntity())
-                .sendMessage(Text.literal(message.toString()));
-        if (UndeadSpawner.invalidHordeMobEntry) {
-            Objects.requireNonNull(context.getSource().getEntity())
-                    .sendMessage(Text.literal("""
-                            A horde mob entry in the horde mob config could not be read!
-                            A default horde zombie will be spawned instead.
-                            Please check: https://github.com/MC-Mods-Pete/UndeadNights/wiki""").formatted(Formatting.YELLOW));
+        source.sendSystemMessage(Component.literal(message.toString()));
+        if (HordeSpawner.invalidHordeMobEntry) {
+            source.sendSystemMessage(Component.literal("A horde mob entry in the horde mob config could not be read!\nA default horde zombie will be spawned instead.\n" +
+                            "Please check: https://github.com/MC-Mods-Pete/UndeadNights/wiki").withStyle(ChatFormatting.YELLOW));
         }
-        return Command.SINGLE_SUCCESS;
+        return 0;
     }
 
-    private static int blockBreaking(ServerCommandSource source, boolean value, int tier) {
+    private int blockBreaking(CommandSourceStack source, boolean value, int tier) throws CommandSyntaxException {
         if (tier == 0) {
             hordeZombiesCanBreakBlocks = value;
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Text.literal("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")));
+            source.sendSystemMessage(Component.literal("Block breaking for Horde and Elite Zombies " + (value ? "enabled" : "disabled")));
         } else {
             hordeZombiesBlockBreakingTier = tier;
-            Objects.requireNonNull(source.getEntity())
-                    .sendMessage(Text.literal("Setting block breaking tier " + tier));
+            source.sendSystemMessage(Component.literal("Setting block breaking tier " + tier));
         }
         return 0;
     }
