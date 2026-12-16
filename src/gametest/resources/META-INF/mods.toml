@@ -1,0 +1,17 @@
+# GameTests of UndeadNights: a mod of its own, only loaded by the GameTest server run, not part of the released jar
+modLoader="javafml"
+loaderVersion="[61,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="undeadnights_gametest"
+version="1.0.0"
+displayName="UndeadNights GameTests"
+description="GameTests of UndeadNights (dev only)."
+
+[[dependencies.undeadnights_gametest]]
+modId="undeadnights"
+mandatory=true
+versionRange="*"
+ordering="AFTER"
+side="BOTH"
