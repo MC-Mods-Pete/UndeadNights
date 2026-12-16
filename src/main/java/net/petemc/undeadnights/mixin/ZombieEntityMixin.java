@@ -2,8 +2,8 @@ package net.petemc.undeadnights.mixin;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.attachment.ModAttachmentTypes;
 import net.petemc.undeadnights.casts.BlockBreakingZombie;
 import net.petemc.undeadnights.entity.DemolitionZombieEntity;
@@ -31,20 +31,16 @@ public class ZombieEntityMixin implements BlockBreakingZombie
         }
     }
 
-    @Inject(method = "isSunSensitive", at = @At("TAIL"), cancellable = true)
-    public void isSunSensitive(CallbackInfoReturnable<Boolean> cir) {
-        cir.setReturnValue(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isVanillaZombiesBurnInTheSun());
-    }
+    // isSunSensitive() is dead code since MC 1.21.11 - sun burning logic was replaced by
+    // EntityTypeTags.BURN_IN_DAYLIGHT + Mob.burnUndead(). Burn control is now in MobEntityMixin.
 
     @Unique
     public boolean isBreakingBlock() {
-        return ((Zombie) (Object) this).getData(ModAttachmentTypes.BLOCK_BREAKING) == 1;
+        return ((Entity) (Object) this).getData(ModAttachmentTypes.BLOCK_BREAKING) != 0;
     }
 
     @Unique
     public void setBreakingBlock(boolean pBreaking) {
-        int blockBreaking = pBreaking ? 1 : 0;
-        ((Zombie) (Object) this).setData(ModAttachmentTypes.BLOCK_BREAKING, blockBreaking);
+        ((Entity) (Object) this).setData(ModAttachmentTypes.BLOCK_BREAKING, pBreaking ? 1 : 0);
     }
 }
-

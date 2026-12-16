@@ -12,6 +12,7 @@ public class DifficultySettingsHordeMobs {
     private Boolean vanillaZombiesBurnInTheSun = null;
     private Boolean hordeZombiesAreFasterOnWater = null;
     private Boolean hordeMobsCanClimbEachOther = null;
+    private Double hordeMobsClimbStrength = null;
     private Boolean blockBreaking = null;
     private Integer blockBreakingTier = null;
 
@@ -45,6 +46,13 @@ public class DifficultySettingsHordeMobs {
     public Boolean isHordeMobsCanClimbEachOther() { return hordeMobsCanClimbEachOther; }
     public void setHordeMobsCanClimbEachOther(Boolean hordeMobsCanClimbEachOther) { this.hordeMobsCanClimbEachOther = hordeMobsCanClimbEachOther; }
 
+    /**
+     * How strongly horde mobs climb on each other (hordeMobsCanClimbEachOther): scales the push up and the size of the
+     * area in which a mob finds another one to climb on. 1.0 is the climbing of 2.3.x, used between 0.5 and 2.0.
+     */
+    public Double getHordeMobsClimbStrength() { return hordeMobsClimbStrength; }
+    public void setHordeMobsClimbStrength(Double hordeMobsClimbStrength) { this.hordeMobsClimbStrength = hordeMobsClimbStrength; }
+
     public Boolean isBlockBreaking() { return blockBreaking; }
     public void setBlockBreaking(Boolean blockBreaking) { this.blockBreaking = blockBreaking; }
 
@@ -58,7 +66,7 @@ public class DifficultySettingsHordeMobs {
         // Empty constructor
     }
 
-    public DifficultySettingsHordeMobs(Boolean updateHordeMobAttributes, Boolean updateAttributesOfThirdPartyMobs, Double healthAttributeScaleFactor, Double damageAttributeScaleFactor, Double speedAttributeScaleFactor, Double armorAttributeScaleFactor, Double hordeMobsTrackingRange, Boolean hordeZombiesBurnInTheSun, Boolean vanillaZombiesBurnInTheSun, Boolean hordeZombiesAreFasterOnWater, Boolean hordeMobsCanClimbEachOther, Boolean blockBreaking, Integer blockBreakingTier) {
+    public DifficultySettingsHordeMobs(Boolean updateHordeMobAttributes, Boolean updateAttributesOfThirdPartyMobs, Double healthAttributeScaleFactor, Double damageAttributeScaleFactor, Double speedAttributeScaleFactor, Double armorAttributeScaleFactor, Double hordeMobsTrackingRange, Boolean hordeZombiesBurnInTheSun, Boolean vanillaZombiesBurnInTheSun, Boolean hordeZombiesAreFasterOnWater, Boolean hordeMobsCanClimbEachOther, Double hordeMobsClimbStrength, Boolean blockBreaking, Integer blockBreakingTier) {
         this.updateHordeMobAttributes = updateHordeMobAttributes;
         this.updateAttributesOfThirdPartyMobs = updateAttributesOfThirdPartyMobs;
         this.healthAttributeScaleFactor = healthAttributeScaleFactor;
@@ -70,6 +78,7 @@ public class DifficultySettingsHordeMobs {
         this.vanillaZombiesBurnInTheSun = vanillaZombiesBurnInTheSun;
         this.hordeZombiesAreFasterOnWater = hordeZombiesAreFasterOnWater;
         this.hordeMobsCanClimbEachOther = hordeMobsCanClimbEachOther;
+        this.hordeMobsClimbStrength = hordeMobsClimbStrength;
         this.blockBreaking = blockBreaking;
         this.blockBreakingTier = blockBreakingTier;
     }

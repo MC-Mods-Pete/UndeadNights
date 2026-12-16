@@ -10,6 +10,7 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.casts.UndeadNightsExtendedPlayer;
 import net.petemc.undeadnights.effect.ModEffects;
+import net.petemc.undeadnights.util.RandomExtention;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,15 +35,21 @@ public class LivingEntityMixin
             if (pDamageSource.getEntity() instanceof ServerPlayer player) {
                 boolean isZombie = (((Entity)(Object) this) instanceof Zombie);
                 boolean flag = (UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().isNonHordeZombiesCanCauseLureHordeEffect() && isZombie);
-                if ((UndeadNights.serverState.spawnedHordeMobs.containsKey(((Entity)(Object) this).getUUID())) || flag) {
-                    RandomSource randomSource = player.level().random;
+                if ((UndeadNights.serverState.spawnedHordeMobs.contains(((Entity)(Object) this).getUUID())) || flag) {
+                    RandomExtention randomSource = new RandomExtention();//player.level().random;
                     double rand = randomSource.nextDouble();
                     if (rand <= UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getChanceForLureHordeEffect()) {
-                        if (!player.hasEffect(ModEffects.LURE_HORDE)) {
+                        // the Strong Lure Horde effect replaces the normal one, do not add it on top
+                        if (!player.hasEffect(ModEffects.LURE_HORDE) && !player.hasEffect(ModEffects.STRONG_LURE_HORDE)) {
                             if (player instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
                                 hordeLurePlayer.undeadnights_setHordeLureEffect(false);
                             }
                             player.addEffect(new MobEffectInstance(ModEffects.LURE_HORDE, UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsLureEffect().getDurationForLureHordeEffect() * 20, 0));
+                            // mark the effect as one from a kill (for lureHordeCooldown) only after addEffect,
+                            // GameEvents.onMobEffectAdded marks every new lure effect as one from a potion
+                            if (player instanceof UndeadNightsExtendedPlayer hordeLurePlayer) {
+                                hordeLurePlayer.undeadnights_setLureEffectFromKill(true);
+                            }
                         }
                     }
                 }
