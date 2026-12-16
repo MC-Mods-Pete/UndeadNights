@@ -28,6 +28,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.petemc.undeadnights.UndeadNights;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
@@ -66,8 +68,8 @@ public class DemolitionZombieEntity extends Zombie  {
             LocalDate localdate = LocalDate.now();
             int i = localdate.getDayOfMonth();
             int j = localdate.getMonth().getValue();
-            if (j == 10 && i == 31 && randomsource.nextFloat() < 0.25F) {
-                this.setItemSlot(EquipmentSlot.HEAD, new ItemStack(randomsource.nextFloat() < 0.1F ? Blocks.JACK_O_LANTERN : Blocks.CARVED_PUMPKIN));
+            if (j == 10 && i == 31 && random.nextFloat() < 0.25F) {
+                this.setItemSlot(EquipmentSlot.HEAD, new ItemStack(random.nextFloat() < 0.1F ? Blocks.JACK_O_LANTERN : Blocks.CARVED_PUMPKIN));
                 this.setDropChance(EquipmentSlot.HEAD, 0.0F);
             }
         }
@@ -94,8 +96,8 @@ public class DemolitionZombieEntity extends Zombie  {
         }
 
         double healthScaleFactor = 0.0;
-        double damageScaleFactor = 0.0;
         double speedScaleFactor = 0.0;
+        double damageScaleFactor = 0.0;
         double armorScaleFactor = 0.0;
 
         if (UndeadNights.difficultyConfig.getDynamicScaling().isDynamicScalingEnabled()) {
@@ -108,7 +110,7 @@ public class DemolitionZombieEntity extends Zombie  {
 
             healthScaleFactor = healthScaleFactor + UndeadNights.serverState.getCurrentHealthScale();
             speedScaleFactor = speedScaleFactor + UndeadNights.serverState.getCurrentSpeedScale();
-            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDayScaleCounter();
+            damageScaleFactor = damageScaleFactor + UndeadNights.serverState.getCurrentDamageScale();
             armorScaleFactor = armorScaleFactor + UndeadNights.serverState.getCurrentArmorScale();
 
             if (healthScaleFactor > UndeadNights.difficultyConfig.getDynamicScaling().getMaxHealthScale()) {
@@ -169,28 +171,8 @@ public class DemolitionZombieEntity extends Zombie  {
         this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true));
         this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
         this.targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, LivingEntity.class, true,
-                new DemolitionZombieCustomTargetSelector(this)));  }
-
-    /*
-
-                            TargetingConditions.forCombat()
-                .selector((entity1, level) -> {
-                    return HordeConfig.getTargetEntities().contains(entity1.getType().toString());
-                }).test(this.level(), entity)));
-
-
-    TargetingConditions.forCombat()
-            .range(15.0D) // Only check within 15 blocks
-    .selector(entity -> {
-        // Return true if the entity is a suitable target
-        if (entity instanceof Wolf wolf) {
-            return !wolf.isTame(); // Reject if tamed
-        }
-        return true; // Target everything else
-    })
-            .test(attacker, targetEntity);
-
-     */
+                new DemolitionZombieCustomTargetSelector(this)));
+    }
 
     @Override
     protected void dropCustomDeathLoot(@NotNull ServerLevel level, @NotNull DamageSource damageSource, boolean recentlyHit) {
@@ -258,10 +240,6 @@ public class DemolitionZombieEntity extends Zombie  {
         return false;
     }
 
-    @Override
-    protected boolean isSunSensitive() {
-        return UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeMobs().isHordeZombiesBurnInTheSun();
-    }
 
     @Override
     public boolean canBreakDoors()
@@ -290,6 +268,19 @@ public class DemolitionZombieEntity extends Zombie  {
         return super.hurtServer(level, pSource, pAmount);
     }
 
+    // numberTnt is saved with the zombie: 0 means one TNT that never runs out, which the TNT stack alone does not tell
+    @Override
+    protected void addAdditionalSaveData(@NotNull ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putInt("NumberTnt", this.numberTnt);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(@NotNull ValueInput input) {
+        super.readAdditionalSaveData(input);
+        input.getInt("NumberTnt").ifPresent(value -> this.numberTnt = value);
+    }
+
     public void setNumberTnt(int value) {
         this.numberTnt = value;
     }
@@ -302,6 +293,7 @@ public class DemolitionZombieEntity extends Zombie  {
         return MainConfig.getDemolitionZombiesSpawnNaturally()
                 && UndeadNights.serverState.getIsNaturalSpawningOk()
                 && !(serverLevel.getBiome(pos).is(Biomes.MUSHROOM_FIELDS))
+                && !(serverLevel.getBiome(pos).is(Biomes.DEEP_DARK))
                 && serverLevel.getDifficulty() != Difficulty.PEACEFUL
                 && Monster.isDarkEnoughToSpawn(serverLevel, pos, random)
                 && Mob.checkMobSpawnRules(demolitionZombieEntityType, serverLevel, entitySpawnReason, pos, random);

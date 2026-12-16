@@ -3,10 +3,12 @@ package net.petemc.undeadnights;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -15,10 +17,15 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
+import net.petemc.undeadnights.util.HordeTargets;
 import net.petemc.undeadnights.client.render.DemolitionZombieRenderer;
 import net.petemc.undeadnights.client.render.EliteZombieRenderer;
 import net.petemc.undeadnights.client.render.HordeZombieRenderer;
+import net.petemc.undeadnights.stats.ModStats;
+import net.petemc.undeadnights.util.HordeDimensions;
+import net.petemc.undeadnights.util.HordeMobIds;
 import net.petemc.undeadnights.command.HordeMobsCommand;
+import net.petemc.undeadnights.command.SpawnHordeCommand;
 import net.petemc.undeadnights.config.HordeConfig;
 import net.petemc.undeadnights.config.MainConfig;
 import net.petemc.undeadnights.config.difficulty.DifficultyConfig;
@@ -47,6 +54,8 @@ public class UndeadNights {
 	public static int globalSpawnCounter = 0;
     public static boolean automaticDifficultyProgressionActive = false;
 
+    public static final HordeSpawner hordeSpawner = new HordeSpawner();
+
 	public UndeadNights(FMLJavaModLoadingContext context) {
 		var modBusGroup = context.getModBusGroup();
 
@@ -54,6 +63,7 @@ public class UndeadNights {
 		FMLCommonSetupEvent.getBus(modBusGroup).addListener(this::commonSetup);
 		FMLClientSetupEvent.getBus(modBusGroup).addListener(ClientModEvents::onClientSetup);
 
+		ServerAboutToStartEvent.BUS.addListener(this::onServerAboutToStart);
 		ServerStartingEvent.BUS.addListener(this::onServerStarting);
 
         // Register the Deferred Register to the mod event bus so tabs get registered
@@ -68,6 +78,7 @@ public class UndeadNights {
 		ModEffects.register(modBusGroup);
 		ModPotions.register(modBusGroup);
 		ModCreativeModeTabs.register(modBusGroup);
+		ModStats.register(modBusGroup);
 
 		context.registerConfig(ModConfig.Type.SERVER, MainConfig.SPEC_SERVER);
 		HordeConfig.loadConfig();
@@ -78,6 +89,7 @@ public class UndeadNights {
 		LOGGER.info("Initializing the {} Mod (common setup)", MOD_NAME);
 		event.enqueueWork(() -> {
 			//ModEntities.initModEntities();
+			ModStats.createStats();
 			//PotionBrewing.addMix(Potions.AWKWARD, ModItems.SLIMY_ROTTEN_FLESH.get(), ModPotions.LURE_HORDE_POTION.get());
             //PotionBrewing.addMix(ModPotions.LURE_HORDE_POTION.get(), ModItems.SLIMY_ROTTEN_FLESH.get(), ModPotions.STRONG_LURE_HORDE_POTION.get());
 		});
@@ -92,12 +104,47 @@ public class UndeadNights {
 		}
 	}
 
-	// You can use SubscribeEvent and let the Event Bus discover methods to call
+	@SubscribeEvent
+	public void onServerAboutToStart(ServerAboutToStartEvent event) {
+		onServerAboutToStart(event.getServer());
+	}
+
 	@SubscribeEvent
 	public void onServerStarting(ServerStartingEvent event) {
+		onServerStarting(event.getServer());
+	}
+
+	/** Called before the world loads its entities (also called by the GameTests, which restart the mod's server state). */
+	public static void onServerAboutToStart(MinecraftServer server) {
+		// the counter is static: in singleplayer it would carry over from the previous world, and horde mobs in chunks
+		// that are still loaded when a world is closed are saved without being unloaded, so they are never subtracted.
+		// Reset it before the new world loads its entities, every loaded horde mob is counted again when it joins.
+		UndeadNights.globalSpawnCounter = 0;
+	}
+
+	/** Loads the server state and updates the difficulty config (also called by the GameTests). */
+	public static void onServerStarting(MinecraftServer server) {
 		LOGGER.info("Initializing the {} Mod (server starting)", MOD_NAME);
 
-		UndeadNights.serverState = event.getServer().overworld().getDataStorage().computeIfAbsent(StateSaverAndLoader.createStateType());
+		UndeadNights.serverState = StateSaverAndLoader.getServerState(server);
+
+		HordeTargets.clear();
+		HordeDimensions.warnAboutUnknownDimensions(server);
+		HordeMobIds.warnAboutUnknownMobs();
+
+		// a broken difficulty config file is left untouched, so the user can fix it
+		if (!DifficultyConfigLoader.configWasNewlyCreated && !DifficultyConfigLoader.getReadingConfigFailed()) {
+			int newDifficultyConfigVersion = DifficultyConfig.getCurrentDifficultyConfigVersion();
+			if (UndeadNights.difficultyConfig.getDifficultyConfigVersion() < newDifficultyConfigVersion) {
+				UndeadNights.LOGGER.info("Difficulty config file version is outdated {}, updating to new version {}", UndeadNights.difficultyConfig.getDifficultyConfigVersion(), newDifficultyConfigVersion);
+				boolean configWasUpdated = DifficultyConfigLoader.checkAndFillDynamicScalingAndFirstLevelInConfigFile();
+				if (configWasUpdated) {
+					UndeadNights.LOGGER.info("Difficulty config file was updated to new version, please check the config file for new settings.");
+				}
+			}
+			DifficultyConfigLoader.updateDifficultyConfigVersionInFile(newDifficultyConfigVersion);
+		}
+
 
 		// TODO remove, only for testing
 		//UndeadNights.serverState.setFirstDifficultyLevelPrinted(false);
@@ -129,10 +176,25 @@ public class UndeadNights {
 			UndeadNights.serverState.setLastMaxDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
 		}
 
+		// pending command hordes are not persisted, drop leftovers from a previous world/session
+		SpawnHordeCommand.clearAllPendingCommandHordes();
+
 		// check if the Grace Period in the config was changed
-		if (UndeadNights.serverState.getLastMaxGracePeriod() != MainConfig.getGracePeriodBeforeFirstHordeNight()) {
-			UndeadNights.serverState.setGracePeriod(MainConfig.getGracePeriodBeforeFirstHordeNight());
-			UndeadNights.serverState.setLastMaxGracePeriod(MainConfig.getGracePeriodBeforeFirstHordeNight());
+		int newGracePeriod = MainConfig.getGracePeriodBeforeFirstHordeNight();
+		if (UndeadNights.serverState.getLastMaxGracePeriod() != newGracePeriod) {
+			UndeadNights.LOGGER.info("Grace period was changed in the config from {} to {} days, restarting the grace period.",
+					UndeadNights.serverState.getLastMaxGracePeriod(), newGracePeriod);
+			UndeadNights.serverState.setGracePeriod(newGracePeriod);
+			// the grace period only counts down while the days counter is at least 1
+			UndeadNights.serverState.setDaysCounter(UndeadNights.difficultyConfig.getCurrentDifficultyLevel().getDifficultySettingsHordeNights().getDaysBetweenHordeNights());
+			if (newGracePeriod > 0) {
+				UndeadNights.serverState.setIsNaturalSpawningOk(false);
+				// a horde night that was running when the server stopped must not continue during the new grace period
+				UndeadNights.serverState.setHordeNight(false);
+				UndeadNights.serverState.setSpawnBossHorde(false);
+			}
+			UndeadNights.serverState.setLastMaxGracePeriod(newGracePeriod);
+			UndeadNights.serverState.startGracePeriodNotice(newGracePeriod);
 		}
 
 		// check if the maximum number of hordes per night in the config was changed
