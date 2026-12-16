@@ -1,0 +1,39 @@
+{
+	"schemaVersion": 1,
+	"id": "undeadnights-gametest",
+	"version": "1.0.0",
+	"name": "UndeadNights GameTests",
+	"description": "GameTests of UndeadNights, not part of the released jar.",
+	"license": "All rights reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"net.petemc.undeadnights.gametest.UndeadNightsGameTestSetup"
+		],
+		"fabric-gametest": [
+			"net.petemc.undeadnights.gametest.UndeadNightsGameTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsDataTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsHordeNightTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsConfigUpdateTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsDifficultyTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsCaveTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsMixinTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsServerConfigTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsBlockBreakingTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsHordeMobTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsStatisticsTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsDimensionTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsLureTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsHordeTargetTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsLightTests",
+			"net.petemc.undeadnights.gametest.UndeadNightsBaseProtectionTests"
+		]
+	},
+	"depends": {
+		"undeadnights": "*",
+		"fabric-gametest-api-v1": "*"
+	},
+	"mixins": [
+		"undeadnights-gametest.mixins.json"
+	]
+}
