@@ -1,0 +1,50 @@
+UndeadNights Changelog
+======================
+
+3.0.0-Forge-mc1.19.2
+--------------------
+New
+ - Hordes in other dimensions: the new option hordeDimensions sets the dimensions with horde nights (default: only the Overworld). In the Nether and other dimensions with a ceiling the hordes come through the caves, and there are no surface hordes over the void. Entries of the horde mob config can be limited to one dimension with the new field "dimension".
+ - Base protection: surface hordes no longer spawn on blocks built by players (new option hordesAvoidBuiltBlocks, on by default, the blocks are in the block tag undeadnights:no_horde_spawns_on) or close to other players (hordeMinDistanceToOtherPlayers, default 24 blocks). Optionally no hordes around respawn points and the world spawn (noHordeSpawnRadiusAroundRespawnPoints, noHordeSpawnRadiusAroundWorldSpawn, off by default).
+ - Horde mobs no longer forget their player: after a relog, a server restart or when they were unloaded they go after their player again. If the player is offline, dead or in another dimension for longer than hordeRetargetDelaySeconds (new option, default 60, 0 = never), they go after the nearest player in survival mode within 128 blocks.
+ - Statistics: horde mobs killed, horde nights and horde waves survived and boss hordes defeated.
+ - New difficulty option hordeMobsClimbStrength (0.5 to 2.0, default 1.0 = as before): how high horde mobs climb on each other.
+ - New difficulty option lureHordeCooldown (default 600 seconds): after a lured horde, killing horde mobs does not lure another horde until the cooldown is over.
+ - New option hordeSpawnedMessageShowsDirection (off by default): the horde spawned message shows from which direction the horde comes.
+ - New option sendHordeNightMessages to turn off the messages at the start and end of a horde night.
+ - New option restartCountdownWhenHordeNightChanceFails: if off, the chance for a horde night is rolled again every night until a horde night happens.
+ - New command /undeadnights days_counter set <days> | reset (not during the grace period or a horde night).
+ - Horde mobs that can break blocks smash pointed dripstone in their way at once.
+ - New difficulty options for the horde size (hordeScalePerPlayer, daysHordeScaleIncrease, maxHordeScale) and requirePreviousWaveClear (the next wave only comes when the previous one is defeated).
+ - The difficulty config now has a version: after an update missing options are added and a backup of the old file is kept.
+Fixes
+ - Changes to the grace period had no effect, and hordes could spawn during the grace period.
+ - The strong lure effect did not always spawn a horde.
+ - Server crash with invalid horde ids in the configs, commands failed when used from the server console.
+ - countMax in the horde mob config was never reached.
+ - Pending horde waves spawned during the day, random hordes stopped at the first player without a spawn place.
+ - Horde mobs from other mods did not spawn with full health, resetting the dynamic scaling did not reset the horde size.
+ - The horde size grew without dynamic scaling.
+ - Horde night counters were reset after a difficulty change, lure and command hordes could become boss hordes, and waves were lost when no player was alive.
+ - The horde mob counter drifted after changing dimensions and reopening worlds.
+ - Broken difficulty and horde mob configs were not reported in game.
+ - Hordes requested while the time of day stands still were not saved.
+ - Surface hordes spawned on water one block deep although hordeWavesCanSpawnInWater was off.
+ - The block light check of surface hordes measured inside the top block, so torches on the ground did not reliably keep hordes away.
+ - The Demolition Zombie forgot its TNT count after reloading the world.
+ - default_horde 0 was accepted, but horde 1 spawned.
+ - spawn_horde with the mod or the doMobSpawning gamerule off silently requested a horde that came much later.
+ - A horde could be scaled below one mob.
+ - Broken entries of the horde mob config were not always detected and replaced.
+Changes
+ - Block breaking of the horde mobs and the TNT of Demolition Zombies now follow the mobGriefing gamerule. The new option hordeMobsIgnoreMobGriefing brings back the old behaviour.
+ - Hordes now spawn in caves by default (hordeWavesCanSpawnInCaves is no longer experimental, existing worlds keep their setting). Cave hordes only spawn where the zombies can walk to the player, in small caves closer than the set distance.
+ - Lure effects now turn all horde mobs to the player every 5 seconds. A second normal lure potion rolls for a horde again.
+ - Only Undead Nights zombies and horde mobs climb on each other, normal zombies outside a horde no longer do.
+ - The dynamic scaling counts its days on its own, independent of the difficulty progression and only while it is on. New option dynamicScalingCountsWorldDays (if off, only days with a living player in the Overworld count).
+ - spawn_horde tells why no horde comes (mod off, doMobSpawning gamerule off, players outside the horde dimensions) and tells the one who used the command when the horde could not spawn.
+ - Unknown or invalid mob ids in the horde mob config are named in the chat (spawn_horde, status and for operators on login) and in the log. A Horde Zombie spawns in their place.
+ - Reworked cave spawning. The options enableAsynchronousHordeSpawning and persistentMobs were removed.
+ - Elite Zombies are slower.
+ - Less server load from climbing horde mobs and the lure effects.
+ - Undead Nights zombies no longer spawn naturally in the Deep Dark.
