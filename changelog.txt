@@ -1,0 +1,37 @@
+UndeadNights Changelog
+======================
+
+3.0.0-Fabric-mc1.18.2
+---------------------
+New
+ - Fabric 1.18.2 catches up with the other versions: the previous version here was 1.2.3, so this update also brings all features of versions 1.3 to 2.3.
+ - Difficulty levels: the new difficulty config (undeadnights_difficulty_config.json) defines levels with their own settings for horde nights, hordes and horde mobs, with automatic progression to the next level and optional dynamic scaling over the days. New command /undeadnights difficulty.
+ - Boss horde at the end of a horde night (optional, in the difficulty config).
+ - Hordes come through the caves when the player is underground (hordeWavesCanSpawnInCaves, on by default). Cave hordes only spawn where the zombies can walk to the player.
+ - Horde Lure effect: killing horde mobs can lure a horde to the player. New Horde Lure Potion (awkward potion + Slimy Rotten Flesh, crafted from rotten flesh and a slime ball) and Strong Horde Lure Potion (Horde Lure Potion + Slimy Rotten Flesh), which always brings a horde. After a lured horde, killing horde mobs does not lure another one until lureHordeCooldown (default 600 seconds) is over.
+ - Undead Nights zombies spawn naturally at night (options per zombie type and noNaturalSpawningBeforeFirstHordeNight), their max health can be set.
+ - Horde mobs climb on each other (difficulty options hordeMobsCanClimbEachOther and hordeMobsClimbStrength).
+ - Block breaking, faster swimming and burning in the sun can be set for vanilla zombies in a horde too, new block breaking tier 4 (also obsidian).
+ - More options: grace period before the first horde night, maximum hordes per horde night, random hordes on normal nights, horde nights that last the whole day, block light keeps hordes away, number of players that get a horde, tracking range, ignoring the doMobSpawning gamerule, turning off the horde spawned message and sound, extra target entities in the horde mob config.
+ - Comforts sleeping bags cannot be used in horde nights either.
+ - German translation.
+ - Hordes in other dimensions: the new option hordeDimensions sets the dimensions with horde nights (default: only the Overworld). In the Nether and other dimensions with a ceiling the hordes come through the caves, and there are no surface hordes over the void. Entries of the horde mob config can be limited to one dimension with the new field "dimension".
+ - Base protection: surface hordes no longer spawn on blocks built by players (new option hordesAvoidBuiltBlocks, on by default, the blocks are in the block tag undeadnights:no_horde_spawns_on) or close to other players (hordeMinDistanceToOtherPlayers, default 24 blocks). Optionally no hordes around respawn points and the world spawn (noHordeSpawnRadiusAroundRespawnPoints, noHordeSpawnRadiusAroundWorldSpawn, off by default).
+ - Horde mobs no longer forget their player: after a relog, a server restart or when they were unloaded they go after their player again. If the player is offline, dead or in another dimension for longer than hordeRetargetDelaySeconds (new option, default 60, 0 = never), they go after the nearest player in survival mode within 128 blocks.
+ - Statistics: horde mobs killed, horde nights and horde waves survived and boss hordes defeated.
+ - New option hordeSpawnedMessageShowsDirection (off by default): the horde spawned message shows from which direction the horde comes.
+ - New option sendHordeNightMessages to turn off the messages at the start and end of a horde night.
+ - New option restartCountdownWhenHordeNightChanceFails: if off, the chance for a horde night is rolled again every night until a horde night happens.
+ - New command /undeadnights days_counter set <days> | reset (not during the grace period or a horde night).
+ - Horde mobs that can break blocks smash pointed dripstone in their way at once.
+ - New difficulty options for the horde size (hordeScalePerPlayer, daysHordeScaleIncrease, maxHordeScale) and requirePreviousWaveClear (the next wave only comes when the previous one is defeated).
+Fixes
+ - Includes all fixes of versions 1.3 to 3.0.
+Changes
+ - Please back up your world and your configs before updating. Many options of the old config (for example daysBetweenHordeNights, chanceForHordeNight, the wave and block breaking options) are now in the difficulty config, their old values are not taken over.
+ - The option persistentMobs was removed. Instead, with preventDespawnWhenInsideMaxTrackingRange (off by default) horde mobs do not despawn while a player is within their tracking range.
+ - Block breaking of the horde mobs and the TNT of Demolition Zombies now follow the mobGriefing gamerule. The new option hordeMobsIgnoreMobGriefing brings back the old behaviour.
+ - spawn_horde tells why no horde comes (mod off, doMobSpawning gamerule off, players outside the horde dimensions) and tells the one who used the command when the horde could not spawn.
+ - Unknown or invalid mob ids in the horde mob config are named in the chat (spawn_horde, status and for operators on login) and in the log. A Horde Zombie spawns in their place.
+ - Elite Zombies are slower.
+ - Requires Fabric Loader 0.15.11 or newer.
