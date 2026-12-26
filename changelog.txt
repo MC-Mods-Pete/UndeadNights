@@ -1,6 +1,11 @@
 UndeadNights Changelog
 ======================
 
+3.0.1-NeoForge-mc26.3
+---------------------
+Fixes
+ - Fixed a crash that could happen while a world was loading.
+
 3.0.0-NeoForge-mc26.3
 ---------------------
 New
