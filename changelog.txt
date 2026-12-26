@@ -1,6 +1,11 @@
 UndeadNights Changelog
 ======================
 
+3.0.1-Forge-mc1.21.11
+---------------------
+Fixes
+ - Fixed a crash that could happen while a world was loading.
+
 3.0.0-Forge-mc1.21.11
 ---------------------
 New
