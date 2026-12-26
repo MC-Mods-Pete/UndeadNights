@@ -1,6 +1,13 @@
 UndeadNights Changelog
 ======================
 
+3.0.1-Forge-mc1.20.1
+--------------------
+Fixes
+ - Fixed a crash that could happen while a world was loading.
+Changes
+ - This file is only for Minecraft 1.20.1 and no longer loads on newer versions.
+
 3.0.0-Forge-mc1.20.1
 --------------------
 New
