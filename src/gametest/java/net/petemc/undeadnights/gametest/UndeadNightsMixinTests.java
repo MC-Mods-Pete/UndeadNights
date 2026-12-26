@@ -32,6 +32,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.entity.EntityAccess;
+import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -40,6 +42,7 @@ import net.petemc.undeadnights.effect.ModEffects;
 import net.petemc.undeadnights.entity.ModEntities;
 import net.petemc.undeadnights.util.StateSaverAndLoader;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -358,6 +361,34 @@ public class UndeadNightsMixinTests {
                     }
                 }
             }
+        });
+    }
+
+    // ================================================================ unloading before the server state is loaded
+
+    /**
+     * Minecraft can unload entities while a world is still loading, before the server state of the mod is loaded
+     * (ServerStartingEvent). PersistentEntitySectionManagerMixin has to ignore them, the server crashed there.
+     */
+    @GameTest(template = TEMPLATE, batch = SYNC)
+    public static void entityUnloadedBeforeTheServerStateIsLoadedDoesNotCrash(GameTestHelper helper) {
+        List<Entity> entities = new ArrayList<>();
+        runTest(helper, List.of(), entities, () -> {
+            Entity entity = mob(helper, entities, ModEntities.HORDE_ZOMBIE.get(), CENTRE, CENTRE, false);
+            Field manager = ServerLevel.class.getDeclaredField("entityManager");
+            manager.setAccessible(true);
+            Method unload = PersistentEntitySectionManager.class.getDeclaredMethod("unloadEntity", EntityAccess.class);
+            unload.setAccessible(true);
+            StateSaverAndLoader state = UndeadNights.serverState;
+            int counter = UndeadNights.globalSpawnCounter;
+            UndeadNights.serverState = null;
+            try {
+                unload.invoke(manager.get(helper.getLevel()), entity);
+            } finally {
+                UndeadNights.serverState = state;
+            }
+            check(entity.isRemoved(), "the entity was not unloaded");
+            check(UndeadNights.globalSpawnCounter == counter, "the spawn counter changed without a server state");
         });
     }
 
